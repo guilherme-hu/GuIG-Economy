@@ -24,6 +24,7 @@ export const icons = {
 
   target: svg('<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>'),
   calendar: svg('<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/>'),
+  rain: svg('<path d="M6.5 14.5h11a3.5 3.5 0 0 0 .5-6.95 5 5 0 0 0-9.6-1.3A3.5 3.5 0 0 0 6.5 14.5Z"/><path d="m9 17.5-1 2.5M13 17.5l-1 2.5M17 17.5l-1 2.5"/>'),
   /** Moto com baú, para o alto das telas do app. */
   courier: `<svg class="courier" viewBox="0 0 170 130" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="38" cy="98" r="22"/><circle cx="134" cy="98" r="22"/><path d="M38 98h40l18-34h22l16 34"/><path d="M60 64h36"/><rect x="52" y="18" width="46" height="42" rx="7"/><path d="M118 64l-6-22h14"/></svg>`,
 

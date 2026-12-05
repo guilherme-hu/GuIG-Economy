@@ -7,6 +7,7 @@ import * as THREE from 'three';
 const POOL = 160;
 const SMOKE = { color: 0xd8d4cc, life: 1.1, size: 1.4, grow: 2.2, rate: 40, minSpeed: 6, decel: 15, lean: 0.5, leanSpeed: 14 };
 const BURNOUT = { color: 0xffffff, life: 1.35, size: 0.25, grow: 3.5, rate: 24, fade: 0.58 };
+const SPRAY = { color: 0xbcd0e0, life: 0.55, size: 0.75, grow: 1.9, rate: 34, minSpeed: 4.5, fade: 0.34 };
 const SPARK = { color: 0xffb04a, life: 0.45, size: 0.35, count: 18, speed: 7 };
 
 const SHADER = {
@@ -74,11 +75,24 @@ export function createEffects({ scene, bike }) {
       }
       return;
     }
-    if (!skidding && !bike.rearLocked) return;
-    smokeDebt += SMOKE.rate * dt;
+    if (!skidding && !bike.rearLocked) {
+      // Na pista molhada, o pneu traseiro levanta spray de água proporcional à velocidade.
+      if (bike.wetness > 0.15 && speed > SPRAY.minSpeed) {
+        const dx = Math.cos(bike.heading);
+        const dz = Math.sin(bike.heading);
+        smokeDebt += SPRAY.rate * bike.wetness * Math.min(1, speed / 22) * dt;
+        for (; smokeDebt >= 1; smokeDebt--) {
+          const drift = (Math.random() - 0.5) * 1.1;
+          emit(bike.x - dx * 0.75, 0.16, bike.z - dz * 0.75, -dx * (1.2 + speed * 0.12) - dz * drift, 0.7 + Math.random() * 0.8, -dz * (1.2 + speed * 0.12) + dx * drift, SPRAY);
+        }
+      }
+      return;
+    }
+    const kind = bike.wetness > 0.3 ? SPRAY : SMOKE;
+    smokeDebt += kind.rate * dt;
     for (; smokeDebt >= 1; smokeDebt--) {
       const back = 0.7;
-      emit(bike.x - Math.cos(bike.heading) * back, 0.25, bike.z - Math.sin(bike.heading) * back, (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, SMOKE);
+      emit(bike.x - Math.cos(bike.heading) * back, 0.25, bike.z - Math.sin(bike.heading) * back, (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, kind);
     }
   }
 

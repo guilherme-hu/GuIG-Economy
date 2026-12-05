@@ -5,7 +5,9 @@
  */
 const GRAVITY = 9.81;
 
-export function createBike(config, { city, graph }, spawn) {
+const DRY_WET = { accelScale: 1, brakeScale: 1, hardBrakeScale: 1, lateralAccelScale: 1, skidOnsetScale: 1, gripRecoveryScale: 1, maxSlipScale: 1, cornerSlip: 0 };
+
+export function createBike(config, { city, graph, wet = DRY_WET }, spawn) {
   const bike = {
     x: 0,
     z: 0,
@@ -22,6 +24,7 @@ export function createBike(config, { city, graph }, spawn) {
     rearLocked: false,
     skid: 0,
     slipAngle: 0,
+    wetness: 0,
     frozen: false, // true após acidente: ignora comandos
 
     reset(at) {
@@ -37,49 +40,61 @@ export function createBike(config, { city, graph }, spawn) {
       bike.rearLocked = false;
       bike.skid = 0;
       bike.slipAngle = 0;
+      bike.wetness = 0;
       bike.road = graph.nearestEdge(bike.x, bike.z);
     },
 
-    step(input, dt) {
+    step(input, dt, wetness = 0) {
+      const w = clamp(wetness, 0, 1);
+      bike.wetness = w;
       const control = bike.frozen ? IDLE : input;
-      accelerate(control, dt);
+      accelerate(control, dt, w);
       bike.burnout = control.brake && control.throttle > 0 && bike.speed === 0;
       if (bike.onSidewalk) bike.speed = approach(bike.speed, clamp(bike.speed, -config.sidewalkSpeed, config.sidewalkSpeed), config.sidewalkBrake * dt);
       const grip = config.skid;
-      const threshold = bike.rearLocked ? grip.releaseSpeed : grip.onsetSpeed;
+      const onset = mixScale(grip.onsetSpeed, wet.skidOnsetScale, w);
+      const threshold = bike.rearLocked ? grip.releaseSpeed : onset;
       bike.rearLocked = !bike.frozen && control.brake && bike.speed > threshold;
       bike.skid = bike.rearLocked ? Math.min(1, bike.speed / grip.fullSpeed) : 0;
-      turn(control, dt);
+      turn(control, dt, w);
       move(dt);
       keepOnRoad();
     },
   };
 
-  function accelerate(input, dt) {
+  function accelerate(input, dt, w) {
     const { throttle, brake } = input;
+    const accel = mixScale(config.accel, wet.accelScale, w);
+    const brakeRate = mixScale(config.brake, wet.brakeScale, w);
+    const hardBrake = mixScale(config.hardBrake, wet.hardBrakeScale, w);
     if (brake) {
-      bike.speed = approach(bike.speed, 0, config.hardBrake * dt);
+      bike.speed = approach(bike.speed, 0, hardBrake * dt);
     } else if (throttle > 0) {
-      if (bike.speed < 0) bike.speed = approach(bike.speed, 0, config.brake * dt);
-      else bike.speed += config.accel * throttle * (1 - (bike.speed / config.maxSpeed) ** 2) * dt;
+      if (bike.speed < 0) bike.speed = approach(bike.speed, 0, brakeRate * dt);
+      else bike.speed += accel * throttle * (1 - (bike.speed / config.maxSpeed) ** 2) * dt;
     } else if (throttle < 0) {
-      if (bike.speed > 0.3) bike.speed = approach(bike.speed, 0, config.brake * dt);
-      else bike.speed = approach(bike.speed, -config.reverseSpeed, config.accel * 0.5 * dt);
+      if (bike.speed > 0.3) bike.speed = approach(bike.speed, 0, brakeRate * dt);
+      else bike.speed = approach(bike.speed, -config.reverseSpeed, accel * 0.5 * dt);
     }
     bike.speed -= bike.speed * config.drag * dt * (throttle === 0 ? 1 : 0.15);
     if (throttle === 0 && Math.abs(bike.speed) < 0.05) bike.speed = 0;
   }
 
-  function turn(input, dt) {
+  function turn(input, dt, w) {
     bike.steer = approach(bike.steer, input.steer, config.steerResponse * dt);
     const v = Math.abs(bike.speed);
-    // Parado não gira; rápido, a curva é limitada pela aceleração lateral.
-    const rate = Math.min(config.steerRate * Math.min(1, v / config.steerFullSpeed), config.maxLateralAccel / Math.max(v, 0.01));
+    // Parado não gira; rápido, a curva é limitada pela aceleração lateral (menor na pista molhada).
+    const maxLat = mixScale(config.maxLateralAccel, wet.lateralAccelScale, w);
+    const rate = Math.min(config.steerRate * Math.min(1, v / config.steerFullSpeed), maxLat / Math.max(v, 0.01));
     const yaw = bike.steer * rate * Math.sign(bike.speed || 1);
     // A traseira abre para fora da curva enquanto o deslocamento conserva a direção.
     const previousSlip = bike.slipAngle;
-    const targetSlip = config.skid.maxSlip * bike.steer * bike.skid;
-    bike.slipAngle = approach(previousSlip, targetSlip, config.skid.gripRecovery * dt);
+    const maxSlip = mixScale(config.skid.maxSlip, wet.maxSlipScale, w);
+    const recovery = mixScale(config.skid.gripRecovery, wet.gripRecoveryScale, w);
+    const latRatio = v > 1 ? Math.min(1, (v * Math.abs(yaw)) / Math.max(maxLat, 0.01)) : 0;
+    const cornerSlip = w * wet.cornerSlip * Math.sign(bike.steer || 0) * latRatio * latRatio;
+    const targetSlip = clamp(maxSlip * bike.steer * bike.skid + cornerSlip, -maxSlip, maxSlip);
+    bike.slipAngle = approach(previousSlip, targetSlip, recovery * dt);
     bike.heading = wrapAngle(bike.heading + yaw * (1 - 0.7 * bike.skid) * dt + bike.slipAngle - previousSlip);
     const targetLean = clamp(Math.atan((v * yaw) / GRAVITY), -config.maxLean, config.maxLean);
     bike.lean = approach(bike.lean, targetLean, config.leanResponse * dt);
@@ -160,6 +175,7 @@ export function createBike(config, { city, graph }, spawn) {
 const IDLE = { throttle: 0, steer: 0, brake: true, horn: false };
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const mixScale = (base, scale, w) => base * (1 + (scale - 1) * w);
 
 function approach(value, target, maxDelta) {
   if (value < target) return Math.min(value + maxDelta, target);

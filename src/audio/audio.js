@@ -13,6 +13,7 @@ export function createAudio() {
   let engine = null;
   let horn = null;
   let tire = null;
+  let rainSound = null;
   let muted = load();
 
   function unlock() {
@@ -24,6 +25,7 @@ export function createAudio() {
     engine = createBikeEngine(ctx, master);
     horn = createHorn();
     tire = createTireSqueal();
+    rainSound = createRainAudio();
     createCityHum();
   }
 
@@ -103,6 +105,31 @@ export function createAudio() {
     source.start();
   }
 
+  /** Chuva contínua sintetizada: chiado fino em bandpass + corpo abafado em lowpass. */
+  function createRainAudio() {
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer();
+    source.loop = true;
+    const hiss = ctx.createBiquadFilter();
+    hiss.type = 'bandpass';
+    hiss.frequency.value = 1900;
+    hiss.Q.value = 0.7;
+    const hissGain = ctx.createGain();
+    hissGain.gain.value = 0.55;
+    const body = ctx.createBiquadFilter();
+    body.type = 'lowpass';
+    body.frequency.value = 480;
+    const bodyGain = ctx.createGain();
+    bodyGain.gain.value = 0.45;
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    source.connect(hiss).connect(hissGain).connect(level);
+    source.connect(body).connect(bodyGain).connect(level);
+    level.connect(master);
+    source.start();
+    return level;
+  }
+
   /** Nota curta: `type`, frequência inicial e final, duração, volume, atraso. */
   function tone(type, from, to, duration, volume = 0.15, delay = 0) {
     if (!ctx || muted) return;
@@ -163,13 +190,14 @@ export function createAudio() {
       if (master) master.gain.setTargetAtTime(muted ? 0 : MASTER_VOLUME, ctx.currentTime, 0.05);
       return muted;
     },
-    /** A cada quadro: motor pela velocidade e acelerador; buzina pela tecla. `riding` = false silencia o motor. */
-    update({ speed, throttle, horn: honking, riding, burnout, skid = 0 }) {
+    /** A cada quadro: motor pela velocidade e acelerador; buzina pela tecla; chuva pela intensidade. `riding` = false silencia o motor. */
+    update({ speed, throttle, horn: honking, riding, burnout, skid = 0, rain = 0, wetness = 0 }) {
       if (!ctx) return;
       const now = ctx.currentTime;
       engine(speed, throttle, riding, burnout);
-      tire(riding ? skid : 0, now);
+      tire(riding ? skid * (1 - 0.55 * wetness) : 0, now);
       horn.gain.setTargetAtTime(riding && honking ? 0.08 : 0, now, 0.02);
+      if (rainSound) rainSound.gain.setTargetAtTime(rain > 0.01 ? rain * (riding ? 0.22 : 0.06) : 0, now, 0.15);
     },
   };
 }

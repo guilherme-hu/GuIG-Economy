@@ -3,13 +3,14 @@
  * freiam para o que estiver à frente (inclusive a moto) e escolhem o caminho ao acaso em cada cruzamento.
  * Só existem perto do jogador: nascem fora da vista e somem quando ficam longe.
  */
-export function createTraffic({ city, graph, signals, rng, config: cfg }) {
+export function createTraffic({ city, graph, signals, rng, config: cfg, rainConfig = null }) {
   const { edges, nodes } = city;
   const point = { x: 0, z: 0 };
   // A moto do jogador conta com folga: a caixa de colisão dela (raio + lataria) é maior que o corredor
   // estreito em que os carros procuram outros veículos, e um carro que não a vê passa por cima.
   const bikeBody = { length: 2.4, width: 2.6 };
-  const vehicles = Array.from({ length: cfg.poolSize }, (_, id) => ({
+  const maxPool = cfg.poolSize + (rainConfig?.poolExtra ?? 0);
+  const vehicles = Array.from({ length: maxPool }, (_, id) => ({
     id, active: false, type: 'carro', model: '', x: 0, z: 0, heading: 0, speed: 0, length: 4, width: 2,
     edge: 0, forward: true, s: 0, lane: 0, pace: 1, runsRed: false, reckless: false, stuck: 0, inNode: -1, next: -1,
     // Curva pelo cruzamento: Bézier cúbica da linha de retenção até a saída, alinhada com as duas faixas.
@@ -23,6 +24,8 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
   const heldUntil = new Float64Array(nodes.length); // até quando a faixa com a vez ainda pode mandar mais carros
   const lineOf = (v) => v.edge * 4 + v.lane; // duas faixas da mesma avenida não entram juntas: elas se fundiriam na saída
   let clock = 0;
+  let rain = 0;
+  const scale = (key) => 1 + ((rainConfig?.[key] ?? 1) - 1) * rain;
 
   // A vez dura pouco: senão a faixa que pegou o cruzamento passa a fila inteira e as outras esperam o verde todo.
   const canEnter = (nodeId, v) => inside[nodeId] === 0 || (heldBy[nodeId] === lineOf(v) && clock < heldUntil[nodeId]);
@@ -46,8 +49,9 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
     v.active = false;
   }
 
-  function step(dt, focus) {
+  function step(dt, focus, rainIntensity = 0) {
     clock += dt;
+    rain = rainIntensity > 1 ? 1 : rainIntensity > 0 ? rainIntensity : 0;
     spawn(focus);
     for (const v of vehicles) {
       if (!v.active) continue;
@@ -60,22 +64,26 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
     const edge = edges[v.edge];
     const endNode = v.forward ? edge.b : edge.a;
     const stopAt = edge.length - nodes[endNode].radius - v.length / 2;
+    const followGap = cfg.followGap * scale('followGapScale');
+    const accel = cfg.accel * scale('accelScale');
+    const brake = cfg.brake * scale('brakeScale');
+    const hardBrake = cfg.hardBrake * scale('hardBrakeScale');
 
     // Quem já entrou no cruzamento segue; quem não entrou decide aqui se espera na linha de retenção.
     const committed = v.inNode === endNode;
     // Motorista impaciente: parado há tempo demais, deixa de esperar a moto do jogador e segue.
     // Desfaz qualquer impasse "um esperando o outro" entre ele e a moto.
     const player = v.stuck > cfg.patience ? null : focus;
-    const wait = !committed && mustWait(v, endNode, stopAt, player);
-    let free = gapAhead(v, player) - cfg.followGap;
+    const wait = !committed && mustWait(v, endNode, stopAt, player, hardBrake, followGap);
+    let free = gapAhead(v, player) - followGap;
     if (wait) free = Math.min(free, stopAt - v.s);
 
     // Chega no cruzamento em velocidade de curva: sem isso entraria a 100 km/h numa rua curta com sinal fechado.
-    const turnSpeed = nextEdge(v, endNode) === v.edge ? cfg.uTurnSpeed : cfg.junctionSpeed;
-    const cruise = Math.min(edge.speedLimit * v.pace, Math.sqrt(turnSpeed ** 2 + 2 * cfg.brake * Math.max(0, stopAt - v.s)));
-    let target = Math.min(cruise, Math.sqrt(2 * cfg.brake * Math.max(0, free)));
+    const turnSpeed = nextEdge(v, endNode) === v.edge ? cfg.uTurnSpeed : cfg.junctionSpeed * scale('junctionSpeedScale');
+    const cruise = Math.min(edge.speedLimit * v.pace * scale('speedScale'), Math.sqrt(turnSpeed ** 2 + 2 * brake * Math.max(0, stopAt - v.s)));
+    let target = Math.min(cruise, Math.sqrt(2 * brake * Math.max(0, free)));
     if (v.turnNode >= 0 && v.uTurn) target = Math.min(target, cfg.uTurnSpeed); // termina o retorno devagar
-    v.speed = target < v.speed ? Math.max(target, v.speed - cfg.hardBrake * dt) : Math.min(target, v.speed + cfg.accel * dt);
+    v.speed = target < v.speed ? Math.max(target, v.speed - hardBrake * dt) : Math.min(target, v.speed + accel * dt);
     v.s += v.speed * dt;
     if (wait) v.s = Math.min(v.s, stopAt); // a linha de retenção não deixa "vazar" para dentro do cruzamento
     if (!committed && !wait && v.s >= stopAt) {
@@ -90,17 +98,17 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
   }
 
   /** Vermelho, amarelo que ainda dá para respeitar, cruzamento ocupado por outra faixa ou sem espaço na saída. */
-  function mustWait(v, nodeId, stopAt, focus) {
+  function mustWait(v, nodeId, stopAt, focus, hardBrake, followGap) {
     const light = signals.stateFor(nodeId, v.edge);
     if (light === 'vermelho') return !(v.reckless && v.runsRed);
     if (focus && playerHasWay(nodes[nodeId], focus)) return true;
     // No amarelo para quem consegue parar; quem está quase parado na linha não arranca. Os 'furões' passam...
-    const stopsOnYellow = !v.runsRed && (v.speed < cfg.crawlSpeed || (v.speed * v.speed) / (2 * cfg.hardBrake) < stopAt - v.s);
+    const stopsOnYellow = !v.runsRed && (v.speed < cfg.crawlSpeed || (v.speed * v.speed) / (2 * hardBrake) < stopAt - v.s);
     if (light === 'amarelo' && stopsOnYellow) return true;
     if (v.reckless) return !canEnter(nodeId, v); // moto fura o sinal e não espera a saída, mas não passa por dentro de um carro
     // ...mas ninguém entra num cruzamento ocupado: dois carros se cruzando lá dentro travariam um ao outro.
     if (!canEnter(nodeId, v)) return true;
-    if (exitClear(v, nodeId)) return false;
+    if (exitClear(v, nodeId, followGap)) return false;
     // Saída lotada há tempo: desiste e sorteia outra rua. Sem isso, filas que dão a volta no quarteirão travam em ciclo.
     if (v.stuck > cfg.rerouteAfter) v.next = -1;
     return true;
@@ -140,11 +148,11 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
   }
 
   /** Só entra no cruzamento se couber do outro lado: fila na saída não pode travar o cruzamento. */
-  function exitClear(v, nodeId) {
+  function exitClear(v, nodeId, followGap) {
     const next = nextEdge(v, nodeId);
     const forward = edges[next].a === nodeId;
     const lane = Math.min(v.lane, edges[next].lanes - 1);
-    const room = nodes[nodeId].radius + v.length + cfg.followGap;
+    const room = nodes[nodeId].radius + v.length + followGap;
     return !vehicles.some((w) => w.active && w !== v && w.edge === next && w.forward === forward && w.lane === lane && w.s - w.length / 2 < room);
   }
 
@@ -304,18 +312,28 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
   }
 
   function spawn(focus) {
-    const v = vehicles.find((w) => !w.active);
-    if (!v) return;
+    const activeCap = Math.round(cfg.poolSize + (rainConfig?.poolExtra ?? 0) * rain);
+    let active = 0;
+    let v = null;
+    for (const w of vehicles) {
+      if (w.active) active++;
+      else if (!v) v = w;
+    }
+    if (!v || active >= activeCap) return;
+    const tries = cfg.spawnTries + Math.round((rainConfig?.spawnTriesExtra ?? 0) * rain);
+    const spawnMax = cfg.spawnMax * scale('spawnMaxScale');
+    const clearance = cfg.spawnClearance * scale('spawnClearanceScale');
+    const motoShare = cfg.motoShare * scale('motoShareScale');
     // ponytail: sorteia vias da cidade inteira até cair no anel em volta do jogador (~6% de acerto por tentativa).
-    for (let attempt = 0; attempt < cfg.spawnTries; attempt++) {
+    for (let attempt = 0; attempt < tries; attempt++) {
       const edge = rng.pick(edges);
       const t = rng.next() * cfg.spawnSpan; // nunca nasce em cima de um cruzamento
       const forward = edge.oneWay || rng.chance(0.5);
       graph.pointOnEdge(edge.id, forward ? t : 1 - t, 0, point);
       const distance = Math.hypot(point.x - focus.x, point.z - focus.z);
-      if (distance < cfg.spawnMin || distance > cfg.spawnMax) continue;
-      if (vehicles.some((w) => w.active && Math.hypot(w.x - point.x, w.z - point.z) < cfg.spawnClearance)) continue;
-      const moto = rng.chance(cfg.motoShare);
+      if (distance < cfg.spawnMin || distance > spawnMax) continue;
+      if (vehicles.some((w) => w.active && Math.hypot(w.x - point.x, w.z - point.z) < clearance)) continue;
+      const moto = rng.chance(motoShare);
       Object.assign(v, { reckless: false }, moto ? cfg.moto : rng.pick(cfg.fleet), {
         active: true, edge: edge.id, forward, lane: rng.int(0, edge.lanes - 1),
         pace: moto ? rng.range(...cfg.motoPace) : 1 + rng.range(-cfg.speedVariance, cfg.speedVariance),

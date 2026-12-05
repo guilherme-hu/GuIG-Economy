@@ -26,6 +26,7 @@ const template = `
       <span class="hud__stat" data-ref="shiftBox">${icons.clock}<b class="num" data-ref="shift">0:00</b></span>
       <span class="hud__stat hud__stat--money"><b class="num" data-ref="money"></b></span>
       <span class="hud__stat hud__stat--rating">${icons.star}<b class="num" data-ref="rating"></b></span>
+      <span class="hud__stat hud__stat--rain" data-ref="rainBox" hidden>${icons.rain}<b>${t.rain}</b></span>
     </div>
 
     <div class="hud__plate hud__job" data-ref="job" data-heat="ok" data-phase="coleta" hidden>
@@ -92,6 +93,7 @@ export function createHud(root) {
     setAttr(r.shiftBox, 'data-ending', timeLeft <= 30 && sim.shift != null);
     setKeyed(r.money, Math.round((sim.economy?.money ?? 0) * 100), moneyFromCents);
     setKeyed(r.rating, Math.round((sim.economy?.rating ?? 0) * 100), ratingFromHundredths);
+    setAttr(r.rainBox, 'hidden', !((sim.weather?.intensity ?? 0) > 0.05 || sim.weather?.raining));
   }
 
   function updateJob(active) {

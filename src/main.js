@@ -22,12 +22,15 @@ import { createSignals } from './sim/signals.js';
 import { createTraffic } from './sim/traffic.js';
 import { createRules } from './sim/rules.js';
 import { createShift } from './sim/shift.js';
+import { createWeather } from './sim/weather.js';
 import { createTrafficView, createSignalsView } from './render/trafficView.js';
 import { nextManeuver } from './sim/navigation.js';
 import { createMarkersView } from './render/markersView.js';
+import { createRainView } from './render/rainView.js';
 import { createPhone } from './ui/phone/phone.js';
 import { copy } from './ui/copy.js';
 import { createHud } from './ui/hud.js';
+import { createRainOverlay } from './ui/rainOverlay.js';
 import { createWarning } from './ui/warning.js';
 import { createTutorial } from './ui/tutorial.js';
 import { createIntro } from './ui/intro.js';
@@ -39,6 +42,7 @@ import { loadSettings, saveSettings } from './ui/settings.js';
 const canvas = document.getElementById('jogo');
 const params = new URLSearchParams(location.search);
 const debugMap = params.get('debug') === 'mapa';
+const forceRain = params.get('chuva') === '1' || params.get('chuva') === 'true';
 // Modo robô, só para testes: `?bot=cauteloso|apressado|kamikaze` joga sozinho, dia após dia; `&vel=3` acelera o tempo.
 const botProfile = config.autopilot.profiles[params.get('bot')] ? params.get('bot') : null;
 
@@ -53,16 +57,18 @@ const graph = createGraph(city);
 const home = city.pois[city.homeId];
 const homeDir = city.edges[home.edge].dir;
 const spawn = { ...graph.pointOnEdge(home.edge, home.t, home.side * config.city.street.laneWidth * 0.5), heading: Math.atan2(homeDir.z, homeDir.x) };
-const bike = createBike(config.bike, { city, graph }, spawn);
+const weather = createWeather({ rng: run.fork('clima'), events, config: config.weather });
+if (forceRain) weather.setRain(1, true);
+const bike = createBike(config.bike, { city, graph, wet: config.weather.bike }, spawn);
 const economy = createEconomy(config.economy, events);
-const jobs = createJobs({ city, graph, rng: run.fork('ofertas'), events, economy, config: config.jobs });
+const jobs = createJobs({ city, graph, rng: run.fork('ofertas'), events, economy, config: config.jobs, weather, rainConfig: config.weather.jobs });
 const signals = createSignals(city, config.signals);
-const traffic = createTraffic({ city, graph, signals, rng: run.fork('trânsito'), config: config.traffic });
+const traffic = createTraffic({ city, graph, signals, rng: run.fork('trânsito'), config: config.traffic, rainConfig: config.weather.traffic });
 const rules = createRules({ city, signals, traffic, bike, economy, events, rng: run.fork('radares'), config: config.rules });
 const pilotConfig = { ...config.autopilot, ...(botProfile ? config.autopilot.profiles[botProfile] : {}) };
-const pilot = createAutopilot({ city, graph, bike, config: pilotConfig, traffic, signals, cameras: rules.cameras });
+const pilot = createAutopilot({ city, graph, bike, config: pilotConfig, traffic, signals, cameras: rules.cameras, weather });
 const shift = createShift({ economy, jobs, events, config: config.shift });
-const sim = { time: 0, phase: 'menu', city, graph, bike, pilot, economy, jobs, signals, traffic, rules, shift, nav: null, autopilot: !!botProfile };
+const sim = { time: 0, phase: 'menu', city, graph, weather, bike, pilot, economy, jobs, signals, traffic, rules, shift, nav: null, autopilot: !!botProfile };
 
 /** Com o piloto ligado, ele vai sozinho ao destino da corrida ativa (restaurante, depois cliente). */
 let pilotTarget = null;
@@ -93,6 +99,7 @@ const chase = createChaseCamera({ bike, canvas, maxSpeed: config.bike.maxSpeed }
 stage.onResize(chase.resize);
 
 const ui = document.getElementById('ui');
+const rainOverlay = createRainOverlay(ui, { maxDrops: config.weather.visual.dropsMax });
 const hud = createHud(ui);
 const warning = createWarning(ui);
 const tutorial = createTutorial(ui);
@@ -108,6 +115,7 @@ const intro = createIntro(ui, {
   }),
 });
 const markers = createMarkersView({ scene: stage.scene });
+const rainView = createRainView({ scene: stage.scene, count: config.weather.visual.streaksCount });
 const effects = createEffects({ scene: stage.scene, bike });
 const audio = createAudio();
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, audio.unlock);
@@ -142,22 +150,37 @@ events.on('crash', ({ relSpeed }) => {
 function leaveStreet(phase, screen, data) {
   sim.phase = phase;
   hud.setVisible(false);
+  rainOverlay.setVisible(false);
   warning.show(null);
   phone.setVisible(false);
   screens.show(screen, data);
 }
 // Quanto as multas do dia custariam de verdade: o jogo cobra 1/10 (config.rules), o extrato mostra o real.
 let realFinesToday = 0;
+let weatherAtDayStart = null;
+let restartingDay = false;
 events.on('fine', ({ kind }) => (realFinesToday += config.reality.fines[kind] ?? 0));
 events.on('shift:start', () => (realFinesToday = 0));
+events.on('weather:changed', ({ raining }) => {
+  if (raining && sim.phase === 'turno') phone.notify(copy.notify.rainStart());
+});
 events.on('shift:end', (data) => leaveStreet('extrato', 'extrato', { ...data, realFines: realFinesToday }));
 events.on('game:over', (data) => leaveStreet('fim', 'fim', data));
-events.on('shift:start', () => {
+events.on('shift:start', ({ day }) => {
   sim.phase = 'turno';
+  if (restartingDay) {
+    weather.restore(weatherAtDayStart);
+    restartingDay = false;
+  } else {
+    weather.onDayStart(day);
+    weatherAtDayStart = weather.snapshot();
+  }
   bike.reset(spawn); // todo dia começa na porta de casa
   chase.snap();
   screens.hide();
   hud.setVisible(true);
+  rainOverlay.clear();
+  rainOverlay.setVisible(!debugMap);
   phone.setVisible(true);
   phone.open();
 });
@@ -219,6 +242,7 @@ function resume() {
 }
 /** Da pausa: o dia recomeça na porta de casa, com a economia de antes dele. */
 function restartDay() {
+  restartingDay = true;
   phone.close();
   resume();
   shift.restartDay();
@@ -277,6 +301,8 @@ function debugPose(text) {
 
 function applySettings() {
   stage.setQuality({ shadows: settings.shadows === 'on', resolution: settings.resolution });
+  rainView.setQuality(settings.resolution);
+  rainOverlay.setQuality(settings.resolution);
   loop.maxFps = Number(settings.fps);
 }
 
@@ -307,9 +333,10 @@ const loop = createLoop({
   step(dt) {
     sim.time += dt;
     if (sim.phase !== 'turno') return;
+    weather.step(dt);
     const before = bike.distance;
     sim.nav = nextManeuver(jobs.active?.route, city);
-    bike.step(sim.autopilot ? pilotInput(dt) : pilot.active ? pilot.step(dt) : input.state, dt);
+    bike.step(sim.autopilot ? pilotInput(dt) : pilot.active ? pilot.step(dt) : input.state, dt, weather.wetness);
     economy.chargeFuel(bike.distance - before);
     economy.tick(dt);
     if (botProfile && !jobs.active && shift.timeLeft > 0) {
@@ -318,7 +345,7 @@ const loop = createLoop({
     }
     jobs.step(dt, bike);
     signals.step(dt);
-    traffic.step(dt, bike);
+    traffic.step(dt, bike, weather.intensity);
     rules.step(dt);
     shift.step(dt);
   },
@@ -332,19 +359,25 @@ const loop = createLoop({
     trafficView.update();
     signalsView.update();
     const running = loop.timeScale > 0;
+    const rainNow = riding ? weather.intensity : 0;
+    const wetNow = riding ? weather.wetness : 0;
     effects.update(frameDt * loop.timeScale, sim.phase === 'turno');
+    rainView.update(frameDt * loop.timeScale, { intensity: rainNow, focus: riding ? bike : null, bike, night: stage.night, visible: riding });
+    rainOverlay.update(frameDt * loop.timeScale, { intensity: rainNow, speed: bike.speed, steer: bike.steer, night: stage.night, running: sim.phase === 'turno' && running });
     const driver = sim.autopilot || pilot.active ? pilot.input : input.state;
-    audio.update({ speed: bike.speed, skid: bike.skid, burnout: bike.burnout, throttle: driver.throttle, horn: input.state.horn, riding: sim.phase === 'turno' && running });
+    audio.update({ speed: bike.speed, skid: bike.skid, burnout: bike.burnout, throttle: driver.throttle, horn: input.state.horn, riding: sim.phase === 'turno' && running, rain: sim.phase === 'turno' && running ? weather.intensity : 0, wetness: weather.wetness });
     markers.update(jobs.active?.target, sim.time, sim.phase === 'turno' ? jobs.active?.route : null);
     if (sim.phase === 'turno' && !debugMap) {
       hud.update(sim);
       updateWarning();
       phone.update(sim);
     }
-    stage.setDaylight(daylight(), riding ? 1 : 1.4); // do alto do menu, a névoa normal apagaria as janelas de longe
-    cityView.setNight(stage.night);
-    trafficView.setNight(stage.night);
-    bikeView.setNight(stage.night);
+    stage.setDaylight(daylight(), riding ? 1 : 1.4, rainNow, config.weather.visual); // do alto do menu, a névoa normal apagaria as janelas de longe
+    cityView.setNight(Math.max(stage.night, rainNow * 0.25));
+    cityView.setRain(wetNow);
+    const vehicleLights = Math.max(stage.night, rainNow * 0.65);
+    trafficView.setNight(vehicleLights);
+    bikeView.setNight(vehicleLights);
     stage.render(view.camera, riding ? bike : null);
   },
 });
@@ -382,6 +415,7 @@ window.__game = {
     phase: sim.phase,
     shift: { day: shift.day, timeLeft: shift.timeLeft, bills: shift.bills, missedDays: shift.missedDays },
     bike: { x: bike.x, z: bike.z, heading: bike.heading, kmh: bike.speed * 3.6, road: bike.road?.edge },
+    weather: { raining: weather.raining, intensity: weather.intensity, wetness: weather.wetness },
     autopilot: { active: pilot.active, arrived: pilot.arrived },
     money: economy.money,
     offers: jobs.offers.length,
@@ -393,6 +427,8 @@ window.__game = {
     view: { buildingsLoaded: cityView.loaded, drawCalls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles },
   }),
   setTimeScale: (n) => (loop.timeScale = n),
+  /** Força chuva (0..1) ou devolve ao automático (`null`). */
+  setRain: (v, instant = true) => weather.setRain(v, instant),
   /** Piloto automático até o POI `poiId`. Devolve false se não há rota. */
   goTo: (poiId) => pilot.goTo({ edge: city.pois[poiId].edge, t: city.pois[poiId].t }),
 };

@@ -35,11 +35,11 @@ src/
   main.js  config.js
   core/    loop.js  events.js  rng.js  input.js
   sim/     city/generator.js  city/graph.js  (+ city/geometry.js  city/lots.js  city/pois.js, internos do gerador)
-           bike.js  traffic.js  signals.js  rules.js  jobs.js  economy.js  shift.js  autopilot.js
-  render/  scene.js (céu, luz do fim de tarde à noite, sombras)  assets.js
+           bike.js  traffic.js  signals.js  rules.js  jobs.js  economy.js  shift.js  weather.js  autopilot.js
+  render/  scene.js (céu, luz do fim de tarde à noite, chuva, sombras)  assets.js
            cityView.js (+ terrain.js  roads.js  buildings.js  streetLights.js  batch.js, as partes dele)
-           bikeView.js  crashView.js  trafficView.js  markersView.js (destino + rota no chão)  camera.js  effects.js
-  ui/      base.css  tokens.css  phone/  hud.js  screens.js (menu, pausa, extrato, fim, configurações)  settings.js  tutorial.js
+           bikeView.js  crashView.js  trafficView.js  markersView.js (destino + rota no chão)  rainView.js  camera.js  effects.js
+  ui/      base.css  tokens.css  phone/  hud.js  rainOverlay.js  screens.js (menu, pausa, extrato, fim, configurações)  settings.js  tutorial.js
   audio/   audio.js
 test/      um arquivo por módulo de sim/
 ```
@@ -139,6 +139,12 @@ createShift({ economy, jobs, events, config: config.shift }) → {
   start(), step(dt), nextDay() /* ou despejo */, gameOver(reason),   // emite shift:start, shift:end, game:over
   restartDay(),   // volta a economia a como estava antes do dia em andamento e chama start() de novo
 }
+
+// sim/weather.js    chuva garantida no dia 2, 50% a partir do dia 3, transição suave em `rampSeconds`
+createWeather({ rng, events, config: config.weather }) → {
+  raining, intensity /* 0..1 */, wetness /* 0..1 */,
+  onDayStart(day), step(dt), setRain(value, instant?), snapshot(), restore(saved),  // emite weather:changed
+}
 ```
 
 ### Eventos
@@ -157,6 +163,7 @@ createShift({ economy, jobs, events, config: config.shift }) → {
 | `rating:changed` | `{ rating, delta }` |
 | `shift:start` | `{ day, bills }` |
 | `shift:end` | `{ day, statement, metBills }` |
+| `weather:changed` | `{ raining, intensity, day }` |
 | `game:over` | `{ reason: 'acidente'|'desativado'|'despejado', stats }` |
 
 Precisa mudar o contrato? Mude aqui no mesmo commit e avise no relatório final.
@@ -164,7 +171,7 @@ Precisa mudar o contrato? Mude aqui no mesmo commit e avise no relatório final.
 ## Como verificar sem um humano jogando
 
 `window.__game` (sempre disponível) expõe `sim`, `config`, `events`, `loop`, `view` (`stage`, `cityView`, `aerial`), e:
-`state()` (resumo JSON), `teleport(nodeId)`, `goTo(poiId)`, `autopilot(true|false)`, `setTimeScale(n)`, `acceptOffer(i)`, `audio`, `loop.advance(nPassos)`.
+`state()` (resumo JSON), `teleport(nodeId)`, `goTo(poiId)`, `autopilot(true|false)`, `setTimeScale(n)`, `setRain(v, instant?)`, `acceptOffer(i)`, `audio`, `loop.advance(nPassos)`.
 `loop.advance(n)` também desenha um quadro: com o painel do navegador escondido o `requestAnimationFrame` para, e é assim que a tela atualiza para o screenshot.
 A hora do dia segue o turno (`1 − timeLeft / duração`); para ver a noite, `sim.shift.timeLeft = 100` e `loop.advance(1)`.
 
