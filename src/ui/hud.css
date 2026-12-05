@@ -1,8 +1,24 @@
+/* Gotas de chuva na tela: acima do canvas WebGL e abaixo do HUD, avisos, celular e telas cheias. */
+.rain-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition: opacity 0.35s linear;
+}
+.rain-overlay[data-visible='true'] {
+  opacity: 1;
+}
+
 /* Aviso de trânsito: cartão preto no canto esquerdo, com a placa ao lado. Entra deslizando; pulsa quando está acabando. */
 .warning {
   position: absolute;
   left: 20px;
   top: 30%;
+  z-index: 15;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -150,6 +166,18 @@
 
 .hud__stat--rating svg {
   color: var(--amber-500);
+}
+
+.hud__stat--rain {
+  color: #8cc8ff;
+}
+
+.hud__stat--rain[hidden] {
+  display: none;
+}
+
+.hud__stat--rain svg {
+  color: #8cc8ff;
 }
 
 .hud__stat[data-ending] {

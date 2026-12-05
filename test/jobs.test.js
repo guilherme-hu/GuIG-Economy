@@ -76,3 +76,34 @@ test('ofertas na tela nunca repetem restaurante, e o valor varia mesmo na taxa m
   }
   assert.ok(pays.size > 100, `só ${pays.size} valores distintos`);
 });
+
+test('chuva eleva a chance de tarifa dinâmica, mas continua escondendo quando aceitação está baixa', () => {
+  const countSurges = (intensity, lowAcceptance = false) => {
+    const rng = createRng(99);
+    const city = generateCity(config.city, rng.fork('cidade'));
+    const graph = createGraph(city);
+    const events = createEvents();
+    const economy = createEconomy(config.economy, events);
+    if (lowAcceptance) for (let i = 0; i < config.economy.acceptanceWindow; i++) economy.recordOffer(false);
+    const home = city.pois[city.homeId];
+    const bike = createBike(config.bike, { city, graph }, { x: home.x, z: home.z, heading: 0 });
+    const weather = { intensity };
+    const jobs = createJobs({ city, graph, rng: rng.fork('ofertas'), events, economy, config: config.jobs, weather, rainConfig: config.weather.jobs });
+    let total = 0;
+    let surged = 0;
+    for (let i = 0; i < 60000 && total < 200; i++) {
+      jobs.step(DT, bike);
+      for (const o of jobs.offers.splice(0)) {
+        total++;
+        if (o.surge > 1) surged++;
+      }
+    }
+    return { total, surged };
+  };
+
+  const dry = countSurges(0);
+  const rain = countSurges(1);
+  const punished = countSurges(1, true);
+  assert.ok(rain.surged > dry.surged * 1.6, `esperava bem mais dinâmica na chuva (${rain.surged}/${rain.total}) que no seco (${dry.surged}/${dry.total})`);
+  assert.equal(punished.surged, 0, 'com aceitação baixa, nem na chuva mostra tarifa dinâmica');
+});

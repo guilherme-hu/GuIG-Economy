@@ -284,6 +284,50 @@ export const config = {
     missedDaysToLose: 2,
   },
 
+  // Clima: dia 1 seco; dia 2 chuva garantida; a partir do dia 3, 50% de chance por dia.
+  weather: {
+    rainDay: 2,
+    rainChanceAfter: 0.5,
+    rampSeconds: 6, // transição suave até a chuva plena
+    drySeconds: 12, // a pista seca mais devagar do que molha
+    // Efeitos na moto quando `wetness = 1` (multiplicam os valores de `config.bike`).
+    bike: {
+      accelScale: 0.85,
+      brakeScale: 0.65,
+      hardBrakeScale: 0.6,
+      lateralAccelScale: 0.62,
+      skidOnsetScale: 0.65,
+      gripRecoveryScale: 0.48,
+      maxSlipScale: 1.45,
+      cornerSlip: 0.22, // rad: leve escorregamento lateral em curvas rápidas no molhado
+    },
+    // Trânsito mais lento e congestionado com `rain = 1`.
+    traffic: {
+      poolExtra: 55, // pool total = poolSize + poolExtra; no seco só usa poolSize
+      speedScale: 0.68,
+      junctionSpeedScale: 0.72,
+      accelScale: 0.65,
+      brakeScale: 0.72,
+      hardBrakeScale: 0.75,
+      followGapScale: 1.35,
+      spawnClearanceScale: 0.78,
+      spawnMaxScale: 0.85,
+      spawnTriesExtra: 6,
+      motoShareScale: 0.75,
+    },
+    // Ofertas: a chuva aumenta a chance de tarifa dinâmica (mas ainda escondida de quem tem aceitação baixa).
+    jobs: {
+      surgeChanceBonus: 0.35, // soma ao `jobs.surgeChance` (20% → 55% com chuva plena)
+    },
+    // Atmosfera e visibilidade.
+    visual: {
+      fogNearScale: 0.42,
+      fogFarScale: 0.36,
+      dropsMax: 85,
+      streaksCount: 900,
+    },
+  },
+
   // Valores de fora do jogo, para o extrato e o fim de jogo compararem (fontes em docs/valores-e-fontes.md).
   reality: {
     fines: { sinal: 293.47, contramao: 293.47, calcada: 880.41 }, // valor real de cada multa do jogo (CTB)

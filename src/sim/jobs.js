@@ -7,7 +7,7 @@
 const REROUTE_EVERY = 0.5; // s entre recálculos do GPS
 const REFILL_DELAY = [1.5, 4]; // s até aparecer a próxima oferta
 
-export function createJobs({ city, graph, rng, events, economy, config }) {
+export function createJobs({ city, graph, rng, events, economy, config, weather = null, rainConfig = null }) {
   const restaurants = city.pois.filter((poi) => poi.type === 'restaurante');
   const customers = city.pois.filter((poi) => poi.type === 'cliente');
   let nextId = 1;
@@ -66,8 +66,9 @@ export function createJobs({ city, graph, rng, events, economy, config }) {
     const restaurant = rng.pick(nearest(fresh.length ? fresh : restaurants, bike, config.restaurantChoices));
     const { customer, leg } = customerFor(restaurant, band);
     const distance = graph.route(bike.road, restaurant).length + leg;
-    // Tarifa dinâmica de vez em quando, e só para quem aceita quase tudo: aceitação baixa, o app esconde as boas.
-    const surge = !economy.hidesGoodOffers() && rng.chance(config.surgeChance) ? rng.range(1.1, config.surgeMax) : 1;
+    // Tarifa dinâmica de vez em quando (mais frequente na chuva), e só para quem aceita quase tudo: aceitação baixa, o app esconde as boas.
+    const surgeChance = Math.min(1, config.surgeChance + (rainConfig?.surgeChanceBonus ?? 0) * (weather?.intensity ?? 0));
+    const surge = !economy.hidesGoodOffers() && rng.chance(surgeChance) ? rng.range(1.1, config.surgeMax) : 1;
     const realKm = (leg / 1000) * config.kmScale;
     return {
       id: nextId++,

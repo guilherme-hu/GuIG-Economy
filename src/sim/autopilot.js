@@ -4,8 +4,10 @@
  * Com `traffic` e `signals`, freia para o veículo à frente e para na linha de retenção quando o sinal fecha,
  * conforme `cfg.obeyLights`: 'sempre', 'radar' (só onde há radar, em `cameras`) ou 'nunca'.
  */
-export function createAutopilot({ city, graph, bike, config: cfg, traffic = null, signals = null, cameras = null }) {
+export function createAutopilot({ city, graph, bike, config: cfg, traffic = null, signals = null, cameras = null, weather = null }) {
   const { edges, nodes } = city;
+  const effBrake = () => cfg.brake * (1 - 0.35 * (weather?.wetness ?? 0));
+  const effCornerScale = () => Math.sqrt(1 - 0.35 * (weather?.wetness ?? 0));
   const input = { throttle: 0, steer: 0, brake: false, horn: false };
   let path = []; // pontos a seguir, já deslocados para a mão direita
   let lengths = []; // distância acumulada até cada ponto
@@ -144,7 +146,7 @@ export function createAutopilot({ city, graph, bike, config: cfg, traffic = null
     }
     const gap = distance - cfg.followGap - pace * cfg.followTime; // distância em tempo, não só em metros
     const theirs = Math.max(0, Math.cos(vehicle.heading - bike.heading) * vehicle.speed); // quanto ele anda no mesmo sentido
-    return Math.sqrt(theirs * theirs + 2 * cfg.brake * Math.max(0, gap));
+    return Math.sqrt(theirs * theirs + 2 * effBrake() * Math.max(0, gap));
   }
 
   /** O primeiro veículo cuja lataria encosta na linha de pontos `samples` (e a que distância, ao longo da rota). */
@@ -235,22 +237,23 @@ export function createAutopilot({ city, graph, bike, config: cfg, traffic = null
     const next = junctions.find((j) => lengths[j.at] > progress);
     if (!next) return Infinity;
     const toLine = lengths[next.at] - progress - nodes[next.nodeId].radius - 2; // para um pouco antes da linha
+    const brake = effBrake();
     // Cruzamento se atravessa devagar (crossSpeed); os apressados não reduzem (crossSpeed = Infinity).
-    const crossing = Math.sqrt(cfg.crossSpeed ** 2 + 2 * cfg.brake * Math.max(0, toLine));
+    const crossing = Math.sqrt(cfg.crossSpeed ** 2 + 2 * brake * Math.max(0, toLine));
     if (passing === next.nodeId || toLine < -3) return crossing;
-    if (mustStopForLight(next, toLine) || (toLine < cfg.yieldLook && someoneCrossing(next.nodeId))) {
-      return Math.sqrt(2 * cfg.brake * Math.max(0, toLine));
+    if (mustStopForLight(next, toLine, brake) || (toLine < cfg.yieldLook && someoneCrossing(next.nodeId))) {
+      return Math.sqrt(2 * brake * Math.max(0, toLine));
     }
     if (toLine < cfg.commitDistance) passing = next.nodeId;
     return crossing;
   }
 
-  function mustStopForLight({ nodeId, edgeId }, toLine) {
+  function mustStopForLight({ nodeId, edgeId }, toLine, brake = effBrake()) {
     if (!signals || cfg.obeyLights === 'nunca') return false;
     if (cfg.obeyLights === 'radar' && !cameras?.has(nodeId)) return false;
     const light = signals.stateFor(nodeId, edgeId);
     const pace = Math.abs(bike.speed);
-    const canStop = (pace * pace) / (2 * cfg.brake * 1.5) < toLine;
+    const canStop = (pace * pace) / (2 * brake * 1.5) < toLine;
     // Decidiu parar no amarelo, mantém a decisão: perto da linha, ainda freando, o "dá para parar" vira "não dá"
     // e ele acelerava de volta, entrando no cruzamento já no vermelho.
     if (light === 'amarelo' && cfg.stopOnYellow && (canStop || stopping === nodeId)) stopping = nodeId;
@@ -310,10 +313,12 @@ export function createAutopilot({ city, graph, bike, config: cfg, traffic = null
 
   /** Maior velocidade agora que ainda permite frear a tempo para cada curva à frente e para a chegada. */
   function plannedSpeed(left) {
-    const reach = (speed, distance) => Math.sqrt(speed * speed + 2 * cfg.brake * Math.max(distance, 0));
+    const brake = effBrake();
+    const cornerScale = effCornerScale();
+    const reach = (speed, distance) => Math.sqrt(speed * speed + 2 * brake * Math.max(distance, 0));
     let speed = reach(0, left - cfg.arrive);
     for (let i = segment + 1; i < path.length - 1 && lengths[i] - progress < cfg.horizon; i++) {
-      speed = Math.min(speed, reach(cornerSpeeds[i], lengths[i] - progress));
+      speed = Math.min(speed, reach(cornerSpeeds[i] * cornerScale, lengths[i] - progress));
     }
     return speed;
   }
