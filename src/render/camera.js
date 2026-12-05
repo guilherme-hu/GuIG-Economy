@@ -143,3 +143,29 @@ export function createChaseCamera({ bike, maxSpeed, canvas }) {
     },
   };
 }
+
+/** Câmera da página de introdução: enquadra o entregador de pé olhando para a sua moto estacionada. */
+export function createIntroCamera({ bike }) {
+  const camera = new THREE.PerspectiveCamera(44, 1, 0.2, 1200);
+  let clock = 0;
+
+  return {
+    camera,
+    resize(aspect) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    },
+    update(dt) {
+      clock += dt;
+      const fx = Math.cos(bike.heading);
+      const fz = Math.sin(bike.heading);
+      const rx = -fz;
+      const rz = fx;
+      const sway = Math.sin(clock * 0.45) * 0.14;
+      const cx = bike.x + fx * -2.2 + rx * (3.1 + sway);
+      const cz = bike.z + fz * -2.2 + rz * (3.1 + sway);
+      camera.position.set(cx, 1.62 + Math.sin(clock * 0.35) * 0.04, cz);
+      camera.lookAt(bike.x + fx * 0.2 + rx * 0.45, 0.92, bike.z + fz * 0.2 + rz * 0.45);
+    },
+  };
+}

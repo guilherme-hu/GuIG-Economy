@@ -14,6 +14,7 @@ export function createAudio() {
   let horn = null;
   let tire = null;
   let muted = load();
+  let revUntil = 0;
 
   function unlock() {
     if (ctx) return ctx.state === 'suspended' && ctx.resume();
@@ -147,6 +148,10 @@ export function createAudio() {
     crash: () => (burst(1.2, 4000, 0.8), tone('sine', 90, 30, 0.8, 0.5)),
     beep: () => tone('square', 1046, 1046, 0.07, 0.06),
     cancel: () => (tone('triangle', 440, 220, 0.35, 0.12)),
+    rev: () => {
+      unlock();
+      if (ctx && !muted) revUntil = ctx.currentTime + 0.85;
+    },
   };
 
   return {
@@ -167,7 +172,8 @@ export function createAudio() {
     update({ speed, throttle, horn: honking, riding, burnout, skid = 0 }) {
       if (!ctx) return;
       const now = ctx.currentTime;
-      engine(speed, throttle, riding, burnout);
+      const revving = now < revUntil;
+      engine(revving ? 0 : speed, revving ? 1 : throttle, riding || revving, burnout || revving);
       tire(riding ? skid : 0, now);
       horn.gain.setTargetAtTime(riding && honking ? 0.08 : 0, now, 0.02);
     },

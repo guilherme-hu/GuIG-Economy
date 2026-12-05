@@ -1,4 +1,5 @@
-import { wordmark } from './screens.js';
+import { controlsHtml, wordmark } from './screens.js';
+import { copy } from './copy.js';
 
 /** Instruções antes do primeiro turno. Quem marcar "não mostrar de novo" não vê mais (fica no navegador). */
 const STORAGE_KEY = 'guig.tutorial.visto';
@@ -19,19 +20,25 @@ export function createTutorial(root) {
   el.className = 'ui tutorial';
   el.hidden = true;
   el.innerHTML = `
-    <section class="sheet light tutorial__panel" role="dialog" aria-labelledby="tutorial-title">
-      <header class="sheet__head">${wordmark()}<span class="chip chip--green">Novo parceiro</span></header>
-      <h2 id="tutorial-title">Como funciona o seu turno</h2>
-      <p class="tutorial__lead">São 3h45 de rua, das 17h até quase 21h: uns 15 minutos de jogo.</p>
-      <ul class="tutorial__steps">
-        ${STEPS.map(([n, title, text]) => `<li><span class="tutorial__n">${n}</span><h3>${title}</h3><p>${text}</p></li>`).join('')}
-        ${RISKS.map(([title, text]) => `<li data-risk><span class="tutorial__n">!</span><h3>${title}</h3><p>${text}</p></li>`).join('')}
-      </ul>
-      <footer class="tutorial__footer">
-        <label class="tutorial__skip"><input type="checkbox" /> Não mostrar de novo</label>
-        <button class="btn btn--brand btn--lg" type="button">Ficar online <span class="kbd">Enter</span></button>
-      </footer>
-    </section>`;
+    <div class="tutorial__layout">
+      <section class="sheet light tutorial__panel" role="dialog" aria-labelledby="tutorial-title">
+        <header class="sheet__head">${wordmark()}<span class="chip chip--green">Novo parceiro</span></header>
+        <h2 id="tutorial-title">Como funciona o seu turno</h2>
+        <p class="tutorial__lead">São 3h45 de rua, das 17h até quase 21h: uns 15 minutos de jogo.</p>
+        <ul class="tutorial__steps">
+          ${STEPS.map(([n, title, text]) => `<li><span class="tutorial__n">${n}</span><h3>${title}</h3><p>${text}</p></li>`).join('')}
+          ${RISKS.map(([title, text]) => `<li data-risk><span class="tutorial__n">!</span><h3>${title}</h3><p>${text}</p></li>`).join('')}
+        </ul>
+        <footer class="tutorial__footer">
+          <label class="tutorial__skip"><input type="checkbox" /> Não mostrar de novo</label>
+          <button class="btn btn--brand btn--lg" type="button">Ficar online <span class="kbd">Enter</span></button>
+        </footer>
+      </section>
+      <aside class="tutorial__controls">
+        <h2>${copy.controls.title}</h2>
+        ${controlsHtml}
+      </aside>
+    </div>`;
   root.append(el);
   const button = el.querySelector('button');
   const skip = el.querySelector('input');

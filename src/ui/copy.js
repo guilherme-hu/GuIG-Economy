@@ -37,9 +37,13 @@ export const copy = {
   },
 
   menu: {
+    whoAmI: 'Acorda!',
+    introTag: 'Antes do turno',
     start: 'Começar o turno',
     hint: 'Enter',
     goal: 'Entregue no prazo, pague as contas do dia e não perca a conta.',
+    previewBadge: 'Seu personagem',
+    previewCaption: 'Pronto para rodar pelo Rapidão',
     keyboardTitle: 'Este jogo precisa de teclado',
     keyboardText: 'A moto é pilotada pelas teclas. Abra este link num computador para jogar.',
   },
@@ -288,42 +292,49 @@ export const copy = {
     toMenu: 'Voltar ao menu',
   },
 
-  // Introdução antes do primeiro turno (ui/intro.js). Valores do jogo chegam de config.js por `v`;
-  // os de fora do jogo, com fonte em docs/valores-e-fontes.md, ficam escritos aqui.
+  // História visual em quadrinhos (ui/intro.js) antes da página inicial.
   intro: {
-    skip: 'Pular',
-    next: 'Continuar',
-    done: 'Começar',
-    count: (n, total) => `${n} de ${total}`,
-    review: 'Rever a introdução',
-    slides: (v) => [
+    skip: 'Pular história',
+    next: 'Avançar',
+    done: 'Ir para o turno',
+    review: 'Rever história',
+    autoLabel: 'Transição automática',
+    count: (n, total) => `Cena ${n} de ${total}`,
+    slides: () => [
       {
-        title: 'Este é você',
-        text: `Você mora de aluguel, e a moto também é alugada: ${money(v.rentPerWeek)} por semana. O Rapidão é a sua renda principal.`,
+        image: 'assets/story/cena-1.png',
+        heading: 'Começa o dia',
+        time: '06:30',
+        text: 'O despertador te acorda, você está animado para começar o dia e construir um mais um pouquinho do seu futuro.',
+        duration: 7500,
       },
       {
-        title: 'Como o app paga',
-        text: `A partir de ${money(v.minPay)} por entrega de até ${v.freeKm} km e ${money(v.payPerKm)} por km a mais. Esperar oferta não paga nada. Ir até o restaurante também não.`,
+        image: 'assets/story/cena-2.png',
+        heading: 'Escovando o dente e pensando',
+        time: '06:35',
+        text: 'Você está cansado, mas na hora de escovar os dentes você imagina tudo que pode acontecer de bom durante o dia.',
+        duration: 7000,
       },
       {
-        title: 'Quanto isso dá',
-        text: 'Fora do jogo, um entregador fatura de R$ 28 a R$ 31 por hora, bruto, em jornadas de menos de 4 horas por dia (Cebrap). Combustível e moto saem desse valor.',
+        image: 'assets/story/cena-3.png',
+        heading: 'Sem perder tempo!',
+        time: '06:42',
+        text: 'Come o que vê pela frente: quanto mais tempo, mais dinheiro.',
+        duration: 8500,
       },
       {
-        title: 'O que você precisa',
-        text: `${money(v.bills)} por dia, já descontados os custos: é o salário mínimo líquido dividido por 30. Abaixo disso, o aluguel atrasa.`,
+        image: 'assets/story/cena-4.png',
+        heading: 'Corre, ansioso',
+        time: '06:50',
+        text: 'Desce voado pra pegar a moto.',
+        duration: 6500,
       },
       {
-        title: 'O que pode dar errado',
-        text: 'Uma multa por sinal vermelho custa R$ 293,47, cerca de 10 horas de trabalho. No jogo ela vale um décimo disso. Um acidente encerra tudo, e você não tem vínculo com a plataforma.',
-      },
-      {
-        title: 'Por que a pressa',
-        text: `O prazo é curto, a gorjeta depende de chegar antes e a nota cai com cada atraso. Abaixo de ${rating(v.minRating)}, a conta é desativada.`,
-      },
-      {
-        title: 'Seu turno começa agora.',
-        text: 'Fique online, aceite uma corrida e boa entrega.',
+        image: 'assets/story/cena-5.png',
+        heading: 'Começa O DIA!',
+        time: '06:55',
+        text: 'Você está animado, é o seu dia',
+        duration: 8500,
       },
     ],
   },

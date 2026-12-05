@@ -24,8 +24,16 @@ export function createBikeView({ scene, bike }) {
 
   const wheels = buildBike(tilt);
   let rider = null;
-  loadRider(tilt, (model) => {
+  let standing = null;
+  let standingMixer = null;
+  let introPose = false;
+  loadRider(tilt, (model, gltf) => {
     rider = model;
+    rider.visible = !introPose;
+    standing = buildStandingRider(gltf);
+    standing.visible = introPose;
+    standingMixer = startIdle(standing, gltf.animations);
+    root.add(standing);
     root.traverse((mesh) => (mesh.castShadow = true));
   });
   const crash = createCrashView({ root, tilt, getRider: () => rider });
@@ -39,6 +47,12 @@ export function createBikeView({ scene, bike }) {
 
   return {
     object: root,
+    /** Na tela inicial de introdução, o piloto fica de pé olhando para a moto estacionada. */
+    setIntroPose(on) {
+      introPose = !!on;
+      if (rider) rider.visible = !introPose;
+      if (standing) standing.visible = introPose;
+    },
     /** Acidente: a moto tomba e o piloto é arremessado. `speed` em m/s. */
     crash(speed) {
       crashed = true;
@@ -52,7 +66,8 @@ export function createBikeView({ scene, bike }) {
       if (crashed) return crash.update(dt);
       root.position.set(bike.x, 0, bike.z);
       root.rotation.y = -bike.heading;
-      tilt.rotation.x = bike.lean;
+      tilt.rotation.x = introPose ? 0.08 : bike.lean;
+      if (introPose && standingMixer) standingMixer.update(dt);
       const spin = -bike.distance / LOOK.wheelRadius;
       if (bike.rearLocked) rearSlip -= (bike.distance - lastDistance) / LOOK.wheelRadius;
       lastDistance = bike.distance;
@@ -114,6 +129,23 @@ function loadRider(parent, onLoad) {
       mixer.update(0); // pose fixa: sentado, mãos à frente
     }
     parent.add(rider);
-    onLoad(rider);
+    onLoad(rider, gltf);
   });
+}
+
+function buildStandingRider(gltf) {
+  const standing = gltf.scene.clone(true);
+  standing.scale.setScalar(LOOK.riderScale);
+  standing.position.set(0.55, 0, 1.55); // na calçada/meio-fio, ao lado da moto
+  standing.rotation.y = Math.PI + 0.35; // virado para a moto (-Z com leve ângulo para -X)
+  return standing;
+}
+
+function startIdle(model, animations) {
+  const clip = animations.find((a) => a.name === 'idle') ?? animations.find((a) => a.name === 'static');
+  if (!clip) return null;
+  const mixer = new THREE.AnimationMixer(model);
+  mixer.clipAction(clip).play();
+  mixer.update(0);
+  return mixer;
 }

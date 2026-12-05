@@ -7,7 +7,7 @@ import * as fmt from './format.js';
 import { mount, refs, setAttr } from './phone/dom.js';
 import { icons } from './phone/icons.js';
 
-const NAMES = ['menu', 'pausa', 'extrato', 'fim', 'config'];
+const NAMES = ['introducao', 'menu', 'pausa', 'extrato', 'fim', 'config'];
 const s = copy.statement;
 const g = copy.gameOver;
 
@@ -24,6 +24,8 @@ const controls = `
     )
     .join('')}
 </ul>`;
+
+export const controlsHtml = controls;
 
 export const wordmark = () =>
   `<span class="wordmark">${icons.bolt}<span class="wordmark__text"><i>rapi</i>dão</span></span>`;
@@ -48,6 +50,14 @@ const statRow = (icon, label, ref) => `
 
 const template = `
 <div class="ui screens" hidden>
+  <section class="screen screen--introducao" data-screen="introducao">
+    <div class="introducao__center">
+      <button class="btn btn--brand btn--lg introducao__btn" type="button" data-action="onWhoAmI" data-primary>
+        ${copy.menu.whoAmI}<span class="kbd">${copy.menu.hint}</span>
+      </button>
+    </div>
+  </section>
+
   <section class="screen screen--menu" data-screen="menu">
     ${gear(' gear--float')}
     <div class="menu__main">
@@ -55,11 +65,11 @@ const template = `
       <p class="menu__subtitle">${copy.game.subtitle}</p>
       <p class="light menu__keyboard" role="note">${icons.info}<span><b>${copy.menu.keyboardTitle}</b>${copy.menu.keyboardText}</span></p>
       <div class="sheet light menu__promo">
-        ${wordmark()}
-        <h2>${copy.brand.pitchTitle}</h2>
-        <p>${copy.brand.pitchText}</p>
-        <div class="menu__perks">${copy.brand.perks.map((perk, i) => `<span class="chip${i ? '' : ' chip--green'}">${perk}</span>`).join('')}</div>
-        <small>${copy.brand.pitchFootnote}</small>
+        <div class="menu__preview-head">${wordmark()}<span class="chip chip--green">${copy.menu.previewBadge}</span></div>
+        <div class="menu__preview-box">
+          <canvas class="menu__preview-canvas" data-ref="previewCanvas" width="480" height="300"></canvas>
+          <span class="menu__preview-caption">${copy.menu.previewCaption}</span>
+        </div>
         <button class="btn btn--brand btn--lg btn--block" type="button" data-action="onStart" data-primary>
           ${copy.menu.start}<span class="kbd">${copy.menu.hint}</span>
         </button>
@@ -67,10 +77,6 @@ const template = `
       </div>
       <p class="menu__goal"><span>${icons.target}</span>${copy.menu.goal}</p>
     </div>
-    <aside class="menu__controls">
-      <h2>${copy.controls.title}</h2>
-      ${controls}
-    </aside>
   </section>
 
   <section class="screen screen--pausa" data-screen="pausa">
@@ -243,6 +249,7 @@ export function createScreens(root, callbacks = {}, reality) {
   }
 
   const screens = {
+    previewCanvas: r.previewCanvas,
     get current() {
       return current;
     },

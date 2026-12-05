@@ -12,8 +12,9 @@ import { createGraph } from './sim/city/graph.js';
 import { createScene } from './render/scene.js';
 import { createAssets } from './render/assets.js';
 import { createCityView } from './render/cityView.js';
-import { createAerialCamera, createChaseCamera } from './render/camera.js';
+import { createAerialCamera, createChaseCamera, createIntroCamera } from './render/camera.js';
 import { createBikeView } from './render/bikeView.js';
+import { createRiderPreview } from './render/riderPreview.js';
 import { createBike } from './sim/bike.js';
 import { createAutopilot } from './sim/autopilot.js';
 import { createEconomy } from './sim/economy.js';
@@ -89,7 +90,9 @@ const aerial = createAerialCamera({
   pose: debugPose(params.get('cam')),
 });
 const bikeView = createBikeView({ scene: stage.scene, bike });
+const introCamera = createIntroCamera({ bike });
 const chase = createChaseCamera({ bike, canvas, maxSpeed: config.bike.maxSpeed });
+stage.onResize(introCamera.resize);
 stage.onResize(chase.resize);
 
 const ui = document.getElementById('ui');
@@ -98,14 +101,8 @@ const warning = createWarning(ui);
 const tutorial = createTutorial(ui);
 const intro = createIntro(ui, {
   labels: copy.intro,
-  slides: copy.intro.slides({
-    rentPerWeek: config.economy.bikeRentPerDay * 7,
-    minPay: config.jobs.minPay,
-    freeKm: config.jobs.freeKm,
-    payPerKm: config.jobs.payPerKm,
-    bills: config.shift.billsDay1,
-    minRating: config.economy.minRating,
-  }),
+  slides: copy.intro.slides(),
+  onFinishSound: () => audio.play('offer'),
 });
 const markers = createMarkersView({ scene: stage.scene });
 const effects = createEffects({ scene: stage.scene, bike });
@@ -154,6 +151,8 @@ events.on('shift:end', (data) => leaveStreet('extrato', 'extrato', { ...data, re
 events.on('game:over', (data) => leaveStreet('fim', 'fim', data));
 events.on('shift:start', () => {
   sim.phase = 'turno';
+  riderPreview.stop();
+  bikeView.setIntroPose(false);
   bike.reset(spawn); // todo dia começa na porta de casa
   chase.snap();
   screens.hide();
@@ -162,14 +161,36 @@ events.on('shift:start', () => {
   phone.open();
 });
 
+const SKIP_INTRO_KEY = 'guig.pularIntro';
+
+function consumeSkipIntro() {
+  try {
+    const skip = sessionStorage.getItem(SKIP_INTRO_KEY) === '1';
+    if (skip) sessionStorage.removeItem(SKIP_INTRO_KEY);
+    return skip;
+  } catch {
+    return false;
+  }
+}
+
+function goToMenu() {
+  try {
+    sessionStorage.setItem(SKIP_INTRO_KEY, '1');
+  } catch {
+    /* sem armazenamento, segue reload padrão */
+  }
+  location.reload();
+}
+
 const settings = loadSettings();
 const screens = createScreens(ui, {
+  onWhoAmI: openStory,
   onStart: firstShift,
   onIntro: reviewIntro,
   onResume: resume,
   onRestart: restartDay,
   onNextDay: () => shift.nextDay(),
-  onMenu: () => location.reload(), // recarregar zera a simulação inteira e volta ao menu
+  onMenu: goToMenu, // recarregar zera a simulação inteira e volta direto para a página inicial
   getSettings: () => ({ ...settings, sound: audio.muted ? 'off' : 'on' }),
   onSetting(name, value) {
     if (name === 'sound') return (value === 'off') !== audio.muted && audio.toggleMute();
@@ -178,10 +199,19 @@ const screens = createScreens(ui, {
     applySettings();
   },
 }, config.reality);
+const riderPreview = createRiderPreview(screens.previewCanvas);
 hud.setVisible(false);
 phone.setVisible(false);
 if (botProfile) startBot();
-else if (!debugMap) screens.show('menu');
+else if (!debugMap) {
+  if (consumeSkipIntro()) {
+    showMenu();
+  } else {
+    sim.phase = 'introducao';
+    bikeView.setIntroPose(true);
+    screens.show('introducao');
+  }
+}
 
 /** Modo robô: começa direto, passa de dia sozinho e recomeça quando o jogo acaba. */
 function startBot() {
@@ -203,15 +233,29 @@ function startBot() {
   shift.start();
 }
 
-/** Primeiro turno: passa pelas instruções (a não ser que o jogador já as tenha dispensado). */
-function firstShift() {
+/** Da página de introdução: abre a história em quadrinhos (`historia_persona`) e depois vai para a página inicial. */
+function openStory() {
   screens.hide();
-  intro.show(() => tutorial.show(() => shift.start()));
+  intro.show(showMenu);
 }
-/** Do menu: rever a introdução e voltar ao menu. */
-function reviewIntro() {
+function showMenu() {
+  sim.phase = 'menu';
+  bikeView.setIntroPose(false);
+  screens.show('menu');
+  riderPreview.start();
+}
+/** Página inicial -> ronco de moto -> página de tutorial + comandos -> jogo. */
+function firstShift() {
+  riderPreview.stop();
+  audio.play('rev');
   screens.hide();
-  intro.show(() => screens.show('menu'), { force: true });
+  tutorial.show(() => shift.start());
+}
+/** Do menu: rever a história e voltar ao menu. */
+function reviewIntro() {
+  riderPreview.stop();
+  screens.hide();
+  intro.show(showMenu);
 }
 function resume() {
   screens.hide();
@@ -299,6 +343,7 @@ function watchFrameRate(frameDt, riding) {
 
 /** Hora do dia: o turno vai do fim de tarde à noite; o menu fica no crepúsculo, com as luzes acesas. */
 function daylight() {
+  if (sim.phase === 'introducao') return 0.12;
   if (sim.phase === 'menu') return 0.6;
   return 1 - shift.timeLeft / config.shift.duration;
 }
@@ -324,7 +369,8 @@ const loop = createLoop({
   },
   render(alpha, frameDt) {
     const riding = (sim.phase === 'turno' || sim.phase === 'acidente') && !debugMap;
-    const view = riding ? chase : aerial;
+    const introView = sim.phase === 'introducao' && !debugMap;
+    const view = riding ? chase : introView ? introCamera : aerial;
     watchFrameRate(frameDt, riding);
     chase.setOrbit(riding && sim.phase === 'turno' && loop.timeScale > 0 && !phone.isOpen);
     view.update(frameDt);
@@ -341,7 +387,7 @@ const loop = createLoop({
       updateWarning();
       phone.update(sim);
     }
-    stage.setDaylight(daylight(), riding ? 1 : 1.4); // do alto do menu, a névoa normal apagaria as janelas de longe
+    stage.setDaylight(daylight(), riding || introView ? 1 : 1.4); // do alto do menu, a névoa normal apagaria as janelas de longe
     cityView.setNight(stage.night);
     trafficView.setNight(stage.night);
     bikeView.setNight(stage.night);
