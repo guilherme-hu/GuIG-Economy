@@ -79,7 +79,7 @@ function pilotInput(dt) {
 const stage = createScene(canvas);
 const assets = createAssets();
 const cityView = createCityView({ city, config: config.city, scene: stage.scene, assets });
-const trafficView = createTrafficView({ scene: stage.scene, assets, traffic, fleet: config.traffic.fleet });
+const trafficView = createTrafficView({ scene: stage.scene, assets, traffic, fleet: config.traffic.fleet, buses: config.traffic.buses });
 const signalsView = createSignalsView({ scene: stage.scene, city, signals, cameras: rules.cameras });
 const aerial = createAerialCamera({
   size: city.size,
@@ -124,7 +124,7 @@ events.on('job:delivered', ({ pay, tip, lateBy }) => {
 });
 events.on('job:cancelled', () => phone.notify(copy.notify.cancelled()));
 events.on('offer:expired', () => phone.notify(copy.notify.offerExpired()));
-const fineNotice = { sinal: copy.notify.fineRedLight, contramao: copy.notify.fineWrongWay, calcada: copy.notify.fineSidewalk };
+const fineNotice = { sinal: copy.notify.fineRedLight, contramao: copy.notify.fineWrongWay, calcada: copy.notify.fineSidewalk, ultrapassagem: copy.notify.fineOvertake };
 events.on('fine', ({ kind, amount }) => phone.notify(fineNotice[kind](amount)));
 events.on('crash', ({ relSpeed }) => {
   sim.phase = 'acidente'; // a simulação para; o efeito roda e só depois vem a tela
@@ -249,16 +249,18 @@ events.on('fine', () => {
 });
 events.on('damage', ({ amount }) => phone.notify(copy.notify.repair(amount)));
 
-/** Aviso do alto da tela: contador da calçada tem prioridade sobre o radar à frente. Cada aviso novo apita. */
+/** Aviso do alto da tela: calçada, depois ônibus (parado à frente ou escolar ao lado), depois radar. Cada aviso novo apita. */
 let lastAlert = null;
 function updateWarning() {
   const camera = rules.cameraAhead();
-  const alert = rules.sidewalkLeft !== null ? `calcada${Math.ceil(rules.sidewalkLeft)}` : camera ? `radar${camera.id}` : null;
+  const bus = rules.busAhead;
+  const alert = rules.sidewalkLeft !== null ? `calcada${Math.ceil(rules.sidewalkLeft)}` : bus ? bus.kind : camera ? `radar${camera.id}` : null;
   if (alert && alert !== lastAlert) audio.play('beep');
   lastAlert = alert;
   if (rules.sidewalkLeft !== null) {
     return warning.show('calcada', rules.sidewalkLeft, rules.sidewalkLeft / config.rules.sidewalkGrace);
   }
+  if (bus) return warning.show(bus.kind, bus.distance, bus.kind === 'escolar' ? 1 : bus.distance / config.rules.busWarnDistance);
   if (camera) return warning.show('radar', camera.distance, camera.distance / config.rules.cameraWarnDistance);
   warning.show(null);
 }

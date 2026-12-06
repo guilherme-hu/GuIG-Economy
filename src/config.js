@@ -183,6 +183,17 @@ export const config = {
     motoRunRed: 0.6, // fração das motos que fura o vermelho
     motoLine: 0.7, // m à direita da faixa pintada: é por ali que elas costuram
     corridorFit: 0.9, // fração da largura somada que conta como "no caminho" (deixa a moto passar raspando)
+    // Ônibus: lentos, pela faixa da direita, e param do nada no meio da via (ponto, passageiro que deu sinal).
+    busShare: 0.08, // fração do trânsito que é ônibus
+    buses: [
+      { type: 'onibus', model: 'onibus', length: 11, width: 2.5, school: false },
+      { type: 'onibus', model: 'onibus', length: 11, width: 2.5, school: false },
+      { type: 'onibus', model: 'onibus-escolar', length: 8.5, width: 2.4, school: true },
+    ],
+    busPace: [0.7, 0.9], // múltiplo do limite da via
+    busStopEvery: [90, 260], // m rodados entre uma parada e a próxima
+    busDwell: [4, 7], // s parado
+    busStopClear: 12, // m: não para tão perto do cruzamento da frente
     fleet: [
       { type: 'carro', model: 'cars/sedan', length: 4.0, width: 1.9 },
       { type: 'carro', model: 'cars/sedan-sports', length: 4.0, width: 1.9 },
@@ -217,6 +228,14 @@ export const config = {
     fineSidewalk: 88.04, // art. 193 (real: R$ 880,41)
     sidewalkGrace: 3, // segundos na calçada antes da multa (contador na tela)
     sidewalkCooldown: 8, // intervalo mínimo entre multas de calçada
+    // Ônibus: ultrapassar um parado é multa; o escolar em movimento não deixa a moto passar.
+    fineOvertake: 29.35, // art. 200, ultrapassar coletivo ou escolar parado (real: R$ 293,47)
+    overtakeWidth: 4, // m para cada lado do eixo do ônibus em que a moto conta como "passando por ele"
+    overtakeAlign: 0.7, // cosseno mínimo entre o rumo da moto e o do ônibus (mesmo sentido)
+    overtakeLookBack: 40, // m atrás do ônibus parado em que a moto passa a contar como "vindo atrás"
+    schoolBusZone: 6, // m atrás do escolar em que a moto já não consegue ganhar dele
+    schoolBusBrake: 19, // m/s²: com que força ela é segurada ao lado do escolar (o freio forte da moto)
+    busWarnDistance: 45, // m: o aviso de ônibus parado à frente aparece a partir daqui
   },
 
   // Valores reais (2025): iFood paga no mínimo R$ 7,50 por rota de moto até 4 km e R$ 1,50 por km adicional.
@@ -286,7 +305,7 @@ export const config = {
 
   // Valores de fora do jogo, para o extrato e o fim de jogo compararem (fontes em docs/valores-e-fontes.md).
   reality: {
-    fines: { sinal: 293.47, contramao: 293.47, calcada: 880.41 }, // valor real de cada multa do jogo (CTB)
+    fines: { sinal: 293.47, contramao: 293.47, calcada: 880.41, ultrapassagem: 293.47 }, // valor real de cada multa do jogo (CTB)
     grossPerHour: 28, // R$/h bruto médio de um entregador (iFood, 2024): converte multa em horas de trabalho
     minimumWage: 1518, // salário mínimo de 2025, por mês
     monthlyHours: 220, // jornada de 44 h semanais

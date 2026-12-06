@@ -149,6 +149,8 @@ export const copy = {
   warning: {
     radar: { title: 'Radar à frente', hint: 'Sinal vermelho aqui dá multa' },
     calcada: { title: 'Na calçada!', hint: 'Infração de trânsito: multa em' },
+    onibus: { title: 'Ônibus parado', hint: 'Ultrapassar agora dá multa' },
+    escolar: { title: 'Ônibus escolar', hint: 'Proibido ultrapassar' },
   },
 
   notify: {
@@ -166,6 +168,11 @@ export const copy = {
       kind: 'multa',
       title: `Multa: ${money(amount)}`,
       text: 'Trânsito na calçada. O valor já saiu do seu saldo.',
+    }),
+    fineOvertake: (amount) => ({
+      kind: 'multa',
+      title: `Multa: ${money(amount)}`,
+      text: 'Ultrapassagem de ônibus parado. O valor já saiu do seu saldo.',
     }),
     repair: (amount) => ({
       kind: 'multa',

@@ -162,3 +162,111 @@ test('trânsito: no cruzamento o carro faz a curva, sem andar de lado nem girar 
   assert.ok(worstSlide < 2, `andou de lado a ${worstSlide.toFixed(1)} m/s`);
   assert.ok(worstTurn < 6, `girou a ${worstTurn.toFixed(1)} rad/s`);
 });
+
+test('trânsito: ônibus vão pela faixa da direita, param longe do cruzamento por alguns segundos e seguem', () => {
+  const signals = createSignals(city, config.signals);
+  const busy = { ...config.traffic, busShare: 0.6 }; // mais ônibus, para o teste ver vários
+  const traffic = createTraffic({ city, graph, signals, rng: createRng(11).fork('trânsito'), config: busy });
+  const centro = city.nodes.find((n) => n.district === 'centro' && n.signal);
+  const focus = { x: centro.x + 400, z: centro.z + 400, heading: 0, speed: 0 }; // longe da pista: ninguém espera por ele
+  const halts = new Map(); // id → segundos parado na parada atual
+  const dwells = [];
+  let schools = 0;
+  for (let i = 0; i < 60 * 240; i++) {
+    signals.step(DT);
+    traffic.step(DT, focus);
+    for (const v of traffic.vehicles) {
+      if (!v.active || v.type !== 'onibus') continue;
+      if (v.school) schools++;
+      const edge = city.edges[v.edge];
+      assert.equal(v.lane, edge.lanes - 1, 'ônibus fora da faixa da direita');
+      if (v.halted) {
+        halts.set(v.id, (halts.get(v.id) ?? 0) + DT);
+        const end = city.nodes[v.forward ? edge.b : edge.a];
+        assert.ok(edge.length - v.s > end.radius + v.length / 2, 'ônibus parado dentro do cruzamento');
+        assert.ok(v.speed < 0.3);
+      } else if (halts.has(v.id)) {
+        dwells.push(halts.get(v.id));
+        halts.delete(v.id);
+      }
+    }
+  }
+  assert.ok(schools > 0, 'nenhum ônibus escolar apareceu');
+  assert.ok(dwells.length >= 3, `esperava várias paradas completas, houve ${dwells.length}`);
+  for (const d of dwells) assert.ok(d >= config.traffic.busDwell[0] - 0.1 && d <= config.traffic.busDwell[1] + 0.1, `parada de ${d.toFixed(1)} s`);
+});
+
+/** Moto numa via de mão dupla e comprida, com um ônibus no meio dela, andando no mesmo sentido. */
+function busWorld({ halted, school, speed = 0 }) {
+  const events = createEvents();
+  const economy = createEconomy(config.economy, events);
+  const edge = city.edges.filter((e) => !e.oneWay && !e.bridge).sort((a, b) => b.length - a.length)[0];
+  const mid = graph.pointOnEdge(edge.id, 0.5, edge.halfWidth / 2);
+  const heading = Math.atan2(edge.dir.z, edge.dir.x);
+  const bus = { id: 0, active: true, type: 'onibus', school, halted, x: mid.x, z: mid.z, heading, speed, length: 11, width: 2.5 };
+  const bike = { x: 0, z: 0, heading, speed: 10, radius: 0.55, frozen: false, road: null, wallHit: 0, onSidewalk: false };
+  const traffic = { vehicles: [bus] };
+  const rules = createRules({ city, signals: { stateFor: () => 'verde' }, traffic, bike, economy, events, rng: createRng(7), config: config.rules });
+  const fines = [];
+  events.on('fine', (e) => fines.push(e));
+  // Ao lado do ônibus, na faixa da esquerda (lateral −2,2 m do eixo dele), de 30 m atrás até 30 m à frente.
+  const dx = Math.cos(heading);
+  const dz = Math.sin(heading);
+  const place = (along) => {
+    bike.x = bus.x + dx * along + dz * 2.2;
+    bike.z = bus.z + dz * along - dx * 2.2;
+    bike.road = graph.nearestEdge(bike.x, bike.z);
+  };
+  const pass = () => {
+    let along = -30;
+    let held = false;
+    while (along < 30) {
+      const before = bike.speed;
+      place(along);
+      rules.step(DT);
+      if (bike.speed < before) held = true;
+      if (bike.speed <= bus.speed + 1e-6) break; // segurada ao lado do escolar: não ganha mais terreno
+      along += (bike.speed - bus.speed) * DT;
+    }
+    return { held, along };
+  };
+  return { bike, bus, rules, fines, economy, pass };
+}
+
+test('regras: passar um ônibus parado é multa, uma vez só; passar um andando não é', () => {
+  const stopped = busWorld({ halted: true, school: false });
+  stopped.pass();
+  assert.equal(stopped.fines.length, 1);
+  assert.equal(stopped.fines[0].kind, 'ultrapassagem');
+  assert.equal(stopped.economy.money, -config.rules.fineOvertake);
+
+  const moving = busWorld({ halted: false, school: false, speed: 5 });
+  const { held } = moving.pass();
+  assert.equal(moving.fines.length, 0);
+  assert.ok(!held, 'ônibus comum não segura a moto');
+});
+
+test('regras: o escolar andando segura a moto atrás dele; parado, passar é multa', () => {
+  const moving = busWorld({ halted: false, school: true, speed: 5 });
+  const { held, along } = moving.pass();
+  assert.ok(held, 'a moto deveria ser freada');
+  assert.ok(along < moving.bus.length / 2, `a moto passou do escolar (along ${along.toFixed(1)})`);
+  assert.equal(moving.rules.busAhead?.kind, 'escolar');
+  assert.equal(moving.fines.length, 0);
+
+  const stopped = busWorld({ halted: true, school: true });
+  stopped.pass();
+  assert.equal(stopped.fines.length, 1);
+});
+
+test('regras: atrás de um ônibus parado aparece o aviso, com a distância até ele', () => {
+  const w = busWorld({ halted: true, school: false });
+  const dx = Math.cos(w.bus.heading);
+  const dz = Math.sin(w.bus.heading);
+  w.bike.x = w.bus.x - dx * 25;
+  w.bike.z = w.bus.z - dz * 25;
+  w.bike.road = graph.nearestEdge(w.bike.x, w.bike.z);
+  w.rules.step(DT);
+  assert.equal(w.rules.busAhead?.kind, 'onibus');
+  assert.ok(Math.abs(w.rules.busAhead.distance - (25 - w.bus.length / 2)) < 0.01);
+});

@@ -1,7 +1,8 @@
 /**
- * As regras que custam caro: batida (em veículo ou parede), radar de sinal vermelho, contramão e calçada.
+ * As regras que custam caro: batida (em veículo ou parede), radar de sinal vermelho, contramão, calçada
+ * e ultrapassar ônibus parado. O ônibus escolar em movimento não deixa a moto passar dele.
  * Só alguns cruzamentos têm radar: nos outros dá para furar o sinal sem multa — o risco é só a batida.
- * Fala com o resto por eventos; `sidewalkLeft` e `cameraAhead()` alimentam os avisos do HUD.
+ * Fala com o resto por eventos; `sidewalkLeft`, `busAhead` e `cameraAhead()` alimentam os avisos do HUD.
  */
 export function createRules({ city, signals, traffic, bike, economy, events, rng, config: cfg }) {
   const { edges, nodes } = city;
@@ -16,11 +17,15 @@ export function createRules({ city, signals, traffic, bike, economy, events, rng
   let repairCooldown = 0;
   let sidewalkTime = 0;
   let sidewalkCooldown = 0;
+  const behindBus = []; // por id de veículo: a moto vinha atrás desse ônibus enquanto ele estava parado
+  const busWarning = { distance: 0, kind: 'onibus' };
 
   const rules = {
     cameras,
     /** Segundos até a multa de calçada, ou `null` se a moto não está na calçada. */
     sidewalkLeft: null,
+    /** Ônibus que pede atenção: `{ distance, kind: 'onibus' (parado à frente) | 'escolar' (segurando a moto) }` ou `null`. */
+    busAhead: null,
 
     step(dt) {
       if (bike.frozen || !bike.road) return;
@@ -31,6 +36,7 @@ export function createRules({ city, signals, traffic, bike, economy, events, rng
       checkRedLight();
       checkWrongWay(dt);
       checkSidewalk(dt);
+      checkBuses(dt);
     },
 
     /** Radar mais próximo à frente da moto: `{ distance }` ou `null`. */
@@ -130,6 +136,57 @@ export function createRules({ city, signals, traffic, bike, economy, events, rng
     sidewalkTime = 0;
     sidewalkCooldown = cfg.sidewalkCooldown;
     fine('calcada', cfg.fineSidewalk);
+  }
+
+  /**
+   * Ônibus no mesmo sentido da moto e a até `overtakeWidth` do eixo dele. Parado: a moto que vinha atrás e passa
+   * à frente leva multa. Escolar andando: a moto não ganha dele; perto da traseira ou do lado, é freada até o ritmo dele.
+   */
+  function checkBuses(dt) {
+    rules.busAhead = null;
+    const fx = Math.cos(bike.heading);
+    const fz = Math.sin(bike.heading);
+    for (const v of traffic.vehicles) {
+      const vx = Math.cos(v.heading);
+      const vz = Math.sin(v.heading);
+      if (!v.active || v.type !== 'onibus' || fx * vx + fz * vz < cfg.overtakeAlign) {
+        behindBus[v.id] = false;
+        continue;
+      }
+      const dx = bike.x - v.x;
+      const dz = bike.z - v.z;
+      const along = dx * vx + dz * vz;
+      const across = dz * vx - dx * vz;
+      const half = v.length / 2;
+      if (Math.abs(across) > cfg.overtakeWidth || along < -half - cfg.overtakeLookBack) {
+        behindBus[v.id] = false;
+        continue;
+      }
+      if (!v.halted) {
+        behindBus[v.id] = false;
+        if (v.school && along > -half - cfg.schoolBusZone && along < half && bike.speed > v.speed) {
+          bike.speed = Math.max(v.speed, bike.speed - cfg.schoolBusBrake * dt);
+          warnBus(0, 'escolar');
+        }
+        continue;
+      }
+      if (along < -half) {
+        behindBus[v.id] = true;
+        if (-half - along < cfg.busWarnDistance) warnBus(-half - along, 'onibus');
+      } else if (along > half + bike.radius && behindBus[v.id]) {
+        behindBus[v.id] = false;
+        fine('ultrapassagem', cfg.fineOvertake);
+      }
+    }
+  }
+
+  /** Guarda o aviso mais urgente: o escolar segurando a moto ganha do parado à frente; entre parados, o mais perto. */
+  function warnBus(distance, kind) {
+    const current = rules.busAhead;
+    if (current && (current.kind === 'escolar' || (kind === 'onibus' && current.distance <= distance))) return;
+    busWarning.distance = distance;
+    busWarning.kind = kind;
+    rules.busAhead = busWarning;
   }
 
   function fine(kind, amount) {
