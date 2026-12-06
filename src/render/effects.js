@@ -1,29 +1,37 @@
 /**
  * Partículas: fumaça de pneu na freada forte (roda travada, a mais densa) e na curva no limite, faíscas nas batidas.
- * Um único `THREE.Points` com um pool fixo; cada partícula tem cor, opacidade e tamanho próprios.
+ * Um único `THREE.Points` com um pool fixo; cada partícula tem cor, opacidade e tamanho próprios (diâmetro em metros).
  */
 import * as THREE from 'three';
 
 const POOL = 280;
-const SMOKE = { color: 0xd8d4cc, life: 1.1, size: 1.4, grow: 2.2, rate: 40, minSpeed: 6, decel: 15, lean: 0.5, leanSpeed: 14 };
+const SMOKE = { color: 0xd8d4cc, life: 1.1, size: 0.45, grow: 2, rate: 40, minSpeed: 6, decel: 15, lean: 0.5, leanSpeed: 14 };
 // Roda travada no freio forte: nuvem densa e larga que fica para trás no asfalto; `rate` cresce com `bike.skid`.
-const LOCKED = { color: 0xe4e1db, life: 1.6, size: 1.7, grow: 2.8, rate: [35, 110], fade: 0.75, spread: 0.5 };
+const LOCKED = { color: 0xe4e1db, life: 1.4, size: 0.55, grow: 2.4, rate: [30, 90], fade: 0.6, spread: 0.5 };
 const BURNOUT = { color: 0xffffff, life: 1.35, size: 0.25, grow: 3.5, rate: 24, fade: 0.58 };
-const SPARK = { color: 0xffb04a, life: 0.45, size: 0.35, count: 18, speed: 7 };
+const SPARK = { color: 0xffb04a, life: 0.45, size: 0.15, count: 18, speed: 7 };
 
+// O renderer usa profundidade logarítmica (scene.js): sem os trechos `logdepthbuf`, a partícula grava a profundidade
+// na escala errada e o asfalto a esconde inteira.
 const SHADER = {
   vertexShader: /* glsl */ `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    uniform float pixelsPerMeter; // a 1 m da câmera
     attribute float size; attribute float alpha; attribute vec3 tint;
     varying float vAlpha; varying vec3 vTint;
     void main() {
       vAlpha = alpha; vTint = tint;
       vec4 view = modelViewMatrix * vec4(position, 1.0);
-      gl_PointSize = size * 600.0 / -view.z;
+      gl_PointSize = size * pixelsPerMeter / -view.z;
       gl_Position = projectionMatrix * view;
+      #include <logdepthbuf_vertex>
     }`,
   fragmentShader: /* glsl */ `
+    #include <logdepthbuf_pars_fragment>
     varying float vAlpha; varying vec3 vTint;
     void main() {
+      #include <logdepthbuf_fragment>
       float d = length(gl_PointCoord - 0.5) * 2.0;
       if (d > 1.0) discard;
       gl_FragColor = vec4(vTint, vAlpha * (1.0 - d * d));
@@ -41,7 +49,13 @@ export function createEffects({ scene, bike }) {
   const size = attr('size', 1);
   const alpha = attr('alpha', 1);
   const tint = attr('tint', 3);
-  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ ...SHADER, transparent: true, depthWrite: false }));
+  const uniforms = { pixelsPerMeter: { value: 600 } };
+  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ ...SHADER, uniforms, transparent: true, depthWrite: false }));
+  // Tamanho em metros de verdade, em qualquer resolução: altura da tela em pixels ÷ altura que a câmera vê a 1 m.
+  const screen = new THREE.Vector2();
+  points.onBeforeRender = (renderer, scene, camera) => {
+    uniforms.pixelsPerMeter.value = (renderer.getDrawingBufferSize(screen).y * camera.projectionMatrix.elements[5]) / 2;
+  };
   points.frustumCulled = false;
   scene.add(points);
 
