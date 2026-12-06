@@ -1,11 +1,10 @@
 /**
- * Partículas: fumaça de pneu na freada forte (roda travada, a mais densa) e na curva no limite, faíscas nas batidas.
+ * Partículas: fumaça de pneu na freada forte (roda travada) e na arrancada com a moto presa no freio, faíscas nas batidas.
  * Um único `THREE.Points` com um pool fixo; cada partícula tem cor, opacidade e tamanho próprios (diâmetro em metros).
  */
 import * as THREE from 'three';
 
 const POOL = 280;
-const SMOKE = { color: 0xd8d4cc, life: 1.1, size: 0.45, grow: 2, rate: 40, minSpeed: 6, decel: 15, lean: 0.5, leanSpeed: 14 };
 // Roda travada no freio forte: nuvem densa e larga que fica para trás no asfalto; `rate` cresce com `bike.skid`.
 const LOCKED = { color: 0xe4e1db, life: 1.4, size: 0.55, grow: 2.4, rate: [30, 90], fade: 0.6, spread: 0.5 };
 const BURNOUT = { color: 0xffffff, life: 1.35, size: 0.25, grow: 3.5, rate: 24, fade: 0.58 };
@@ -62,7 +61,6 @@ export function createEffects({ scene, bike }) {
   // estado de cada partícula
   const parts = Array.from({ length: POOL }, () => ({ age: 1, life: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, fade: 1 }));
   let next = 0;
-  let lastSpeed = 0;
   let smokeDebt = 0;
   const color = new THREE.Color();
 
@@ -70,14 +68,11 @@ export function createEffects({ scene, bike }) {
     const p = parts[next];
     tint.setXYZ(next, ...color.setHex(kind.color).toArray());
     next = (next + 1) % POOL;
-    Object.assign(p, { age: 0, life: kind.life * (0.8 + Math.random() * 0.4), x, y, z, vx, vy, vz, size: kind.size, grow: kind.grow ?? 0, fade: kind.fade ?? (kind === SMOKE ? 0.5 : 1) });
+    Object.assign(p, { age: 0, life: kind.life * (0.8 + Math.random() * 0.4), x, y, z, vx, vy, vz, size: kind.size, grow: kind.grow ?? 0, fade: kind.fade ?? 1 });
   }
 
+  /** Só solta fumaça com o pneu de trás patinando no freio: roda travada andando, ou presa no lugar acelerando. */
   function emitSmoke(dt) {
-    const speed = Math.abs(bike.speed);
-    const decel = (lastSpeed - speed) / dt;
-    lastSpeed = speed;
-    const skidding = (speed > SMOKE.minSpeed && decel > SMOKE.decel) || (speed > SMOKE.leanSpeed && Math.abs(bike.lean) > SMOKE.lean);
     if (bike.burnout) {
       const dx = Math.cos(bike.heading);
       const dz = Math.sin(bike.heading);
@@ -90,13 +85,7 @@ export function createEffects({ scene, bike }) {
       }
       return;
     }
-    if (bike.rearLocked) return emitLocked(dt, speed);
-    if (!skidding) return;
-    smokeDebt += SMOKE.rate * dt;
-    for (; smokeDebt >= 1; smokeDebt--) {
-      const back = 0.7;
-      emit(bike.x - Math.cos(bike.heading) * back, 0.25, bike.z - Math.sin(bike.heading) * back, (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, SMOKE);
-    }
+    if (bike.rearLocked) emitLocked(dt, Math.abs(bike.speed));
   }
 
   /** Fumaça da roda travada: sai do pneu de trás, espalhada para os dois lados, e quase não acompanha a moto. */
