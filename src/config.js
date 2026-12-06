@@ -228,13 +228,11 @@ export const config = {
     fineSidewalk: 88.04, // art. 193 (real: R$ 880,41)
     sidewalkGrace: 3, // segundos na calçada antes da multa (contador na tela)
     sidewalkCooldown: 8, // intervalo mínimo entre multas de calçada
-    // Ônibus: ultrapassar um parado é multa; o escolar em movimento não deixa a moto passar.
+    // Ônibus: ultrapassar um parado (urbano ou escolar) é multa; andando, pode.
     fineOvertake: 29.35, // art. 200, ultrapassar coletivo ou escolar parado (real: R$ 293,47)
     overtakeWidth: 4, // m para cada lado do eixo do ônibus em que a moto conta como "passando por ele"
     overtakeAlign: 0.7, // cosseno mínimo entre o rumo da moto e o do ônibus (mesmo sentido)
     overtakeLookBack: 40, // m atrás do ônibus parado em que a moto passa a contar como "vindo atrás"
-    schoolBusZone: 6, // m atrás do escolar em que a moto já não consegue ganhar dele
-    schoolBusBrake: 19, // m/s²: com que força ela é segurada ao lado do escolar (o freio forte da moto)
     busWarnDistance: 45, // m: o aviso de ônibus parado à frente aparece a partir daqui
   },
 

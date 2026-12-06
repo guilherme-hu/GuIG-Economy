@@ -225,7 +225,6 @@ function busWorld({ halted, school, speed = 0 }) {
       place(along);
       rules.step(DT);
       if (bike.speed < before) held = true;
-      if (bike.speed <= bus.speed + 1e-6) break; // segurada ao lado do escolar: não ganha mais terreno
       along += (bike.speed - bus.speed) * DT;
     }
     return { held, along };
@@ -246,12 +245,11 @@ test('regras: passar um ônibus parado é multa, uma vez só; passar um andando 
   assert.ok(!held, 'ônibus comum não segura a moto');
 });
 
-test('regras: o escolar andando segura a moto atrás dele; parado, passar é multa', () => {
+test('regras: o escolar andando pode ser ultrapassado sem multa; parado, passar é multa', () => {
   const moving = busWorld({ halted: false, school: true, speed: 5 });
   const { held, along } = moving.pass();
-  assert.ok(held, 'a moto deveria ser freada');
-  assert.ok(along < moving.bus.length / 2, `a moto passou do escolar (along ${along.toFixed(1)})`);
-  assert.equal(moving.rules.busAhead?.kind, 'escolar');
+  assert.ok(!held, 'a moto não deveria ser freada');
+  assert.ok(along >= 30, 'a moto deveria ter passado o escolar');
   assert.equal(moving.fines.length, 0);
 
   const stopped = busWorld({ halted: true, school: true });

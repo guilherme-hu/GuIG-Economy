@@ -131,10 +131,9 @@ createJobs({ city, graph, rng, events, economy, config: config.jobs }) → {
   step(dt, bike), accept(offerId), decline(offerId),
 }
 
-// sim/rules.js      colisão moto×veículo, multa de sinal vermelho, contramão, calçada e ultrapassar ônibus parado;
-//                   o escolar em movimento segura a moto atrás dele
+// sim/rules.js      colisão moto×veículo, multa de sinal vermelho, contramão, calçada e ultrapassar ônibus parado
 createRules({ city, graph, signals, traffic, bike, economy, events, config: config.rules }) → {
-  step(dt), cameras, cameraAhead() → { id, distance } | null, sidewalkLeft, busAhead /* { distance, kind: 'onibus'|'escolar' } | null */,
+  step(dt), cameras, cameraAhead() → { id, distance } | null, sidewalkLeft, busAhead /* ônibus parado à frente: { distance, kind: 'onibus'|'escolar' } | null */,
 }
 
 // sim/shift.js      relógio do turno, contas do dia e fins de jogo; o turno só fecha sem entrega em andamento

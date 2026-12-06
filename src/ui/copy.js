@@ -150,7 +150,7 @@ export const copy = {
     radar: { title: 'Radar à frente', hint: 'Sinal vermelho aqui dá multa' },
     calcada: { title: 'Na calçada!', hint: 'Infração de trânsito: multa em' },
     onibus: { title: 'Ônibus parado', hint: 'Ultrapassar agora dá multa' },
-    escolar: { title: 'Ônibus escolar', hint: 'Proibido ultrapassar' },
+    escolar: { title: 'Escolar parado', hint: 'Ultrapassar agora dá multa' },
   },
 
   notify: {

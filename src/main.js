@@ -249,7 +249,7 @@ events.on('fine', () => {
 });
 events.on('damage', ({ amount }) => phone.notify(copy.notify.repair(amount)));
 
-/** Aviso do alto da tela: calçada, depois ônibus (parado à frente ou escolar ao lado), depois radar. Cada aviso novo apita. */
+/** Aviso do alto da tela: calçada, depois ônibus parado à frente, depois radar. Cada aviso novo apita. */
 let lastAlert = null;
 function updateWarning() {
   const camera = rules.cameraAhead();
@@ -260,7 +260,7 @@ function updateWarning() {
   if (rules.sidewalkLeft !== null) {
     return warning.show('calcada', rules.sidewalkLeft, rules.sidewalkLeft / config.rules.sidewalkGrace);
   }
-  if (bus) return warning.show(bus.kind, bus.distance, bus.kind === 'escolar' ? 1 : bus.distance / config.rules.busWarnDistance);
+  if (bus) return warning.show(bus.kind, bus.distance, bus.distance / config.rules.busWarnDistance);
   if (camera) return warning.show('radar', camera.distance, camera.distance / config.rules.cameraWarnDistance);
   warning.show(null);
 }

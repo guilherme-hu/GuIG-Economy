@@ -1,7 +1,7 @@
 /**
  * Aviso de trânsito no canto esquerdo: placa + texto grande, entra deslizando, barra que esvazia.
- * `show('radar', metros, fração)` · `show('calcada', segundos, fração)` · `show('onibus', metros, fração)`
- * · `show('escolar')` · `show(null)` esconde.
+ * `show('radar', metros, fração)` · `show('calcada', segundos, fração)` · `show('onibus' | 'escolar', metros, fração)`
+ * · `show(null)` esconde.
  */
 import { copy } from './copy.js';
 import { distance } from './format.js';
@@ -31,7 +31,7 @@ SIGNS.onibus = SIGNS.escolar = `<svg viewBox="0 0 100 100" aria-hidden="true">
 const format = {
   radar: (meters) => distance(meters),
   onibus: (meters) => distance(meters),
-  escolar: () => 'Fique atrás',
+  escolar: (meters) => distance(meters),
   calcada: (seconds) => `${seconds.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`,
 };
 
