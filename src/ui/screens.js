@@ -12,7 +12,7 @@ const s = copy.statement;
 const g = copy.gameOver;
 
 const keys = (list) => list.map((key) => `<span class="kbd">${key}</span>`).join('');
-const controls = `
+export const controls = `
 <ul class="controls">
   ${copy.controls.items
     .map(
@@ -24,8 +24,6 @@ const controls = `
     )
     .join('')}
 </ul>`;
-
-export const controlsHtml = controls;
 
 export const wordmark = () =>
   `<span class="wordmark">${icons.bolt}<span class="wordmark__text"><i>rapi</i>dão</span></span>`;
@@ -77,6 +75,10 @@ const template = `
       </div>
       <p class="menu__goal"><span>${icons.target}</span>${copy.menu.goal}</p>
     </div>
+    <aside class="menu__controls">
+      <h2>${copy.controls.title}</h2>
+      ${controls}
+    </aside>
   </section>
 
   <section class="screen screen--pausa" data-screen="pausa">

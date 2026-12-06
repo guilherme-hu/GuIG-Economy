@@ -1,4 +1,4 @@
-import { controlsHtml, wordmark } from './screens.js';
+import { controls, wordmark } from './screens.js';
 import { copy } from './copy.js';
 
 /** Instruções antes do primeiro turno. Quem marcar "não mostrar de novo" não vê mais (fica no navegador). */
@@ -36,7 +36,7 @@ export function createTutorial(root) {
       </section>
       <aside class="tutorial__controls">
         <h2>${copy.controls.title}</h2>
-        ${controlsHtml}
+        ${controls}
       </aside>
     </div>`;
   root.append(el);

@@ -101,7 +101,7 @@ const warning = createWarning(ui);
 const tutorial = createTutorial(ui);
 const intro = createIntro(ui, {
   labels: copy.intro,
-  slides: copy.intro.slides(),
+  slides: copy.intro.slides,
   onFinishSound: () => audio.play('offer'),
 });
 const markers = createMarkersView({ scene: stage.scene });

@@ -13,11 +13,6 @@ export const copy = {
 
   brand: {
     name: 'Rapidão',
-    pitchTitle: 'Ganhe no seu tempo. Seja seu próprio chefe.',
-    pitchText: 'Faça seus horários, escolha suas corridas e receba por entrega.*',
-    perks: ['Sem patrão', 'Horário livre', 'Saque na hora'],
-    pitchFootnote:
-      '*Ganhos sujeitos à sua nota, à taxa de aceitação e à demanda. Combustível, aluguel da moto, multas e acidentes por sua conta.',
   },
 
   controls: {
@@ -38,7 +33,6 @@ export const copy = {
 
   menu: {
     whoAmI: 'Acorda!',
-    introTag: 'Antes do turno',
     start: 'Começar o turno',
     hint: 'Enter',
     goal: 'Entregue no prazo, pague as contas do dia e não perca a conta.',
@@ -296,44 +290,38 @@ export const copy = {
   intro: {
     skip: 'Pular história',
     next: 'Avançar',
-    done: 'Ir para o turno',
+    done: 'Continuar',
     review: 'Rever história',
-    autoLabel: 'Transição automática',
     count: (n, total) => `Cena ${n} de ${total}`,
-    slides: () => [
+    slides: [
       {
-        image: 'assets/story/cena-1.png',
+        image: 'assets/story/cena-1.jpg',
         heading: 'Começa o dia',
-        time: '06:30',
-        text: 'O despertador te acorda, você está animado para começar o dia e construir um mais um pouquinho do seu futuro.',
+        text: 'O despertador te acorda, você está animado para começar o dia e construir mais um pouquinho do seu futuro.',
         duration: 7500,
       },
       {
-        image: 'assets/story/cena-2.png',
+        image: 'assets/story/cena-2.jpg',
         heading: 'Escovando o dente e pensando',
-        time: '06:35',
         text: 'Você está cansado, mas na hora de escovar os dentes você imagina tudo que pode acontecer de bom durante o dia.',
         duration: 7000,
       },
       {
-        image: 'assets/story/cena-3.png',
+        image: 'assets/story/cena-3.jpg',
         heading: 'Sem perder tempo!',
-        time: '06:42',
         text: 'Come o que vê pela frente: quanto mais tempo, mais dinheiro.',
         duration: 8500,
       },
       {
-        image: 'assets/story/cena-4.png',
+        image: 'assets/story/cena-4.jpg',
         heading: 'Corre, ansioso',
-        time: '06:50',
         text: 'Desce voado pra pegar a moto.',
         duration: 6500,
       },
       {
-        image: 'assets/story/cena-5.png',
-        heading: 'Começa O DIA!',
-        time: '06:55',
-        text: 'Você está animado, é o seu dia',
+        image: 'assets/story/cena-5.jpg',
+        heading: 'Hora de rodar',
+        text: 'Você está animado: hoje é o seu dia.',
         duration: 8500,
       },
     ],

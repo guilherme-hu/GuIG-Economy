@@ -1,11 +1,12 @@
-# Imagens da História (`historia_persona`)
+# Imagens da história
 
-Coloque aqui as 5 imagens em quadrinhos da sequência inicial (formato `.png`, proporção recomendada 16:9 ou 4:3):
+As 5 cenas em quadrinhos que abrem o jogo (`src/ui/intro.js`, textos em `src/ui/copy.js`, `copy.intro.slides`).
+JPEG com 1280 px de largura, 16:9, uns 200 KB cada: a história baixa antes do jogo e cada cena passa sozinha.
 
-- `cena-1.png` — **CENA 1 (06:30):** Quarto / kitnet — despertador tocando, bag encostada, capacete na caixa.
-- `cena-2.png` — **CENA 2 (06:35):** Banheiro — escovando os dentes no espelho manchado.
-- `cena-3.png` — **CENA 3 (06:42):** Cozinha / sala — mesa bamba, pilha de boletos, copo d'água e café/pão.
-- `cena-4.png` — **CENA 4 (06:50):** Corredor / escada — descendo com capacete debaixo do braço e bag nas costas.
-- `cena-5.png` — **CENA 5 (06:55):** Rua / calçada — subindo na moto na avenida movimentada ("Hoje é meu dia.").
+- `cena-1.jpg` — quarto: o despertador toca.
+- `cena-2.jpg` — banheiro: escovando os dentes.
+- `cena-3.jpg` — cozinha: pão, água e a pilha de boletos.
+- `cena-4.jpg` — escada: descendo com capacete e bag.
+- `cena-5.jpg` — rua: subindo na moto ("Hoje é meu dia.").
 
-Enquanto as imagens não estiverem nesta pasta, o jogo exibe automaticamente um quadro de quadrinho com a descrição da cena e avança sozinho entre as páginas.
+O horário de cada cena está desenhado na própria imagem.

@@ -69,11 +69,16 @@ export function createRiderPreview(canvas) {
   let raf = null;
   let last = 0;
   let clock = 0;
+  let sizeW = 0;
+  let sizeH = 0;
 
+  // canvas.width já vem multiplicado pelo devicePixelRatio: compara com o último tamanho em CSS
   function resize() {
     const w = canvas.clientWidth || 320;
     const h = canvas.clientHeight || 200;
-    if (canvas.width !== w || canvas.height !== h) {
+    if (w !== sizeW || h !== sizeH) {
+      sizeW = w;
+      sizeH = h;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
