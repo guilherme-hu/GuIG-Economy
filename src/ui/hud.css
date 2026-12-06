@@ -8,6 +8,17 @@
   z-index: 4;
   opacity: 0;
   transition: opacity 0.35s linear;
+  --mist: 0;
+  --mist-rgb: 155 176 198;
+  background: radial-gradient(
+    closest-corner circle at 50% 50%,
+    rgb(var(--mist-rgb) / calc(0.04 * var(--mist))) 32%,
+    rgb(var(--mist-rgb) / calc(0.14 * var(--mist))) 83%,
+    rgb(var(--mist-rgb) / calc(0.28 * var(--mist)))
+  );
+}
+.rain-overlay[data-night='true'] {
+  --mist-rgb: 28 42 68;
 }
 .rain-overlay[data-visible='true'] {
   opacity: 1;
@@ -168,16 +179,8 @@
   color: var(--amber-500);
 }
 
-.hud__stat--rain {
-  color: #8cc8ff;
-}
-
 .hud__stat--rain[hidden] {
   display: none;
-}
-
-.hud__stat--rain svg {
-  color: #8cc8ff;
 }
 
 .hud__stat[data-ending] {

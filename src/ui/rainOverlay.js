@@ -22,6 +22,7 @@ export function createRainOverlay(root, { maxDrops = 85 } = {}) {
   let spawnDebt = 0;
   let nextSlot = 0;
   let clock = 0;
+  let shownMist = -1;
 
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, qualityScale < 1 ? 0.75 : 1.1);
@@ -66,17 +67,16 @@ export function createRainOverlay(root, { maxDrops = 85 } = {}) {
     slot.phase = Math.random() * Math.PI * 2;
   }
 
+  // Cores fixas e transparência por `globalAlpha`: nenhum gradiente nem string nova por gota a cada quadro.
   function drawDrop(d, alpha, night) {
     const stretch = d.sliding ? 1 + Math.min(0.65, d.vy / 260) : 1;
     const rx = d.r;
     const ry = d.r * stretch;
+    ctx.globalAlpha = alpha;
 
     // Rastro úmido deixado por gotas escorrendo.
     if (d.sliding && d.trail > 2) {
-      const grad = ctx.createLinearGradient(d.x, d.y - d.trail, d.x, d.y);
-      grad.addColorStop(0, 'rgba(205, 222, 240, 0)');
-      grad.addColorStop(1, `rgba(210, 226, 244, ${(0.18 * alpha).toFixed(3)})`);
-      ctx.strokeStyle = grad;
+      ctx.strokeStyle = 'rgba(210, 226, 244, 0.12)';
       ctx.lineWidth = Math.max(1.2, rx * 0.72);
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -85,40 +85,30 @@ export function createRainOverlay(root, { maxDrops = 85 } = {}) {
       ctx.stroke();
     }
 
-    ctx.save();
-    ctx.translate(d.x, d.y);
-
     // Sombra sutil sob a gota para dar volume sobre o asfalto ou o céu.
     ctx.beginPath();
-    ctx.ellipse(0, ry * 0.12, rx * 1.04, ry * 1.04, 0, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(12, 20, 34, ${(0.24 * alpha).toFixed(3)})`;
+    ctx.ellipse(d.x, d.y + ry * 0.12, rx * 1.04, ry * 1.04, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(12, 20, 34, 0.24)';
     ctx.fill();
 
     // Corpo translúcido embaçando a visão atrás da gota.
-    const body = ctx.createRadialGradient(-rx * 0.25, -ry * 0.28, rx * 0.1, 0, 0, Math.max(rx, ry));
-    const tint = night > 0.45 ? '175, 198, 228' : '212, 226, 240';
-    body.addColorStop(0, `rgba(255, 255, 255, ${(0.34 * alpha).toFixed(3)})`);
-    body.addColorStop(0.55, `rgba(${tint}, ${(0.28 * alpha).toFixed(3)})`);
-    body.addColorStop(1, `rgba(${tint}, ${(0.44 * alpha).toFixed(3)})`);
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fillStyle = body;
+    ctx.ellipse(d.x, d.y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = night > 0.45 ? 'rgba(175, 198, 228, 0.34)' : 'rgba(212, 226, 240, 0.34)';
     ctx.fill();
 
     // Borda refratada na parte inferior da gota.
-    ctx.strokeStyle = `rgba(240, 248, 255, ${(0.45 * alpha).toFixed(3)})`;
+    ctx.strokeStyle = 'rgba(240, 248, 255, 0.45)';
     ctx.lineWidth = Math.max(0.8, rx * 0.14);
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx * 0.9, ry * 0.9, 0, 0.25, Math.PI - 0.25);
+    ctx.ellipse(d.x, d.y, rx * 0.9, ry * 0.9, 0, 0.25, Math.PI - 0.25);
     ctx.stroke();
 
     // Brilho especular pontual.
     ctx.beginPath();
-    ctx.arc(-rx * 0.32, -ry * 0.3, Math.max(0.8, rx * 0.22), 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255, 255, 255, ${(0.72 * alpha).toFixed(3)})`;
+    ctx.arc(d.x - rx * 0.32, d.y - ry * 0.3, Math.max(0.8, rx * 0.22), 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.fill();
-
-    ctx.restore();
   }
 
   function clear() {
@@ -165,17 +155,11 @@ export function createRainOverlay(root, { maxDrops = 85 } = {}) {
 
       ctx.clearRect(0, 0, width, height);
 
-      // Leve embaçamento/vinheta úmida de viseira nas bordas da tela.
-      const cx = width / 2;
-      const cy = height / 2;
-      const rad = Math.hypot(cx, cy);
-      const mist = ctx.createRadialGradient(cx, cy, rad * 0.32, cx, cy, rad);
-      const mistRgb = night > 0.5 ? '28, 42, 68' : '155, 176, 198';
-      mist.addColorStop(0, `rgba(${mistRgb}, ${(0.04 * intensity).toFixed(3)})`);
-      mist.addColorStop(0.75, `rgba(${mistRgb}, ${(0.14 * intensity).toFixed(3)})`);
-      mist.addColorStop(1, `rgba(${mistRgb}, ${(0.28 * intensity).toFixed(3)})`);
-      ctx.fillStyle = mist;
-      ctx.fillRect(0, 0, width, height);
+      // Embaçamento de viseira nas bordas: o gradiente é CSS (.rain-overlay), aqui só a força e o tom.
+      const mist = Math.round(intensity * 100) / 100;
+      if (mist !== shownMist) canvas.style.setProperty('--mist', (shownMist = mist));
+      const dark = String(night > 0.5);
+      if (canvas.dataset.night !== dark) canvas.dataset.night = dark;
 
       const scale = Math.min(width, height) / 720;
       for (const d of drops) {
@@ -202,6 +186,7 @@ export function createRainOverlay(root, { maxDrops = 85 } = {}) {
         const alpha = fadeIn * fadeOut * Math.min(1, 0.35 + intensity * 0.65);
         drawDrop(d, alpha, night);
       }
+      ctx.globalAlpha = 1;
     },
   };
 }

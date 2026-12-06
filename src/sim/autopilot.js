@@ -4,10 +4,12 @@
  * Com `traffic` e `signals`, freia para o veículo à frente e para na linha de retenção quando o sinal fecha,
  * conforme `cfg.obeyLights`: 'sempre', 'radar' (só onde há radar, em `cameras`) ou 'nunca'.
  */
-export function createAutopilot({ city, graph, bike, config: cfg, traffic = null, signals = null, cameras = null, weather = null }) {
+export function createAutopilot({ city, graph, bike, config: cfg, traffic = null, signals = null, cameras = null, weather = null, wet = null }) {
   const { edges, nodes } = city;
-  const effBrake = () => cfg.brake * (1 - 0.35 * (weather?.wetness ?? 0));
-  const effCornerScale = () => Math.sqrt(1 - 0.35 * (weather?.wetness ?? 0));
+  // No molhado planeja com a mesma perda de freio e de aderência na curva que a moto tem (`config.weather.bike`).
+  const wetMix = (scale) => 1 + ((scale ?? 1) - 1) * (weather?.wetness ?? 0);
+  const effBrake = () => cfg.brake * wetMix(wet?.brakeScale);
+  const effCornerScale = () => Math.sqrt(wetMix(wet?.lateralAccelScale));
   const input = { throttle: 0, steer: 0, brake: false, horn: false };
   let path = []; // pontos a seguir, já deslocados para a mão direita
   let lengths = []; // distância acumulada até cada ponto

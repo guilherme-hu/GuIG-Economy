@@ -6,6 +6,7 @@
 export function createWeather({ rng, events, config: cfg }) {
   let day = 0;
   let target = 0;
+  let dayTarget = 0; // o clima sorteado para o dia, sem contar o forçado
   let forced = null; // null = automático por dia; número [0..1] = forçado (?chuva=1 ou __game.setRain)
 
   const weather = {
@@ -15,17 +16,11 @@ export function createWeather({ rng, events, config: cfg }) {
 
     /** Define o clima para o dia `dayNumber` (chamado no início de cada turno). */
     onDayStart(dayNumber) {
+      // Recomeçar o dia repete o número do dia: mantém o clima já sorteado em vez de sortear de novo.
+      if (dayNumber !== day) dayTarget = forecast(dayNumber);
       day = dayNumber;
       const prevRaining = weather.raining;
-      if (forced !== null) {
-        target = forced;
-      } else if (day < cfg.rainDay) {
-        target = 0;
-      } else if (day === cfg.rainDay) {
-        target = 1;
-      } else {
-        target = rng.chance(cfg.rainChanceAfter) ? 1 : 0;
-      }
+      target = forced ?? dayTarget;
       weather.raining = target > 0;
       // Ao trocar de dia, recomeça do seco para a transição suave de `rampSeconds` aparecer (salvo se forçado instantâneo).
       if (forced === null) {
@@ -39,12 +34,8 @@ export function createWeather({ rng, events, config: cfg }) {
 
     /** Força intensidade da chuva (`null` devolve ao automático). Com `instant`, aplica na hora. */
     setRain(value, instant = false) {
-      if (value === null || value === undefined) {
-        forced = null;
-        return;
-      }
-      const next = clamp01(Number(value));
-      forced = next;
+      forced = value == null ? null : clamp01(Number(value));
+      const next = forced ?? dayTarget;
       target = next;
       const changed = weather.raining !== (next > 0);
       weather.raining = next > 0;
@@ -62,22 +53,13 @@ export function createWeather({ rng, events, config: cfg }) {
       const wetRate = target >= weather.wetness ? 1 / cfg.rampSeconds : 1 / cfg.drySeconds;
       weather.wetness = approach(weather.wetness, target, wetRate * dt);
     },
-
-    /** Estado completo do dia atual, para `restartDay()` manter o mesmo clima. */
-    snapshot() {
-      return { day, target, forced, raining: weather.raining, intensity: weather.intensity, wetness: weather.wetness };
-    },
-
-    restore(saved) {
-      if (!saved) return;
-      day = saved.day;
-      target = saved.target;
-      forced = saved.forced;
-      weather.raining = saved.raining;
-      weather.intensity = saved.intensity;
-      weather.wetness = saved.wetness;
-    },
   };
+
+  function forecast(dayNumber) {
+    if (dayNumber < cfg.rainDay) return 0;
+    if (dayNumber === cfg.rainDay) return 1;
+    return rng.chance(cfg.rainChanceAfter) ? 1 : 0;
+  }
 
   return weather;
 }

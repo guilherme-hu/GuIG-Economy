@@ -303,7 +303,7 @@ export const config = {
     },
     // Trânsito mais lento e congestionado com `rain = 1`.
     traffic: {
-      poolExtra: 55, // pool total = poolSize + poolExtra; no seco só usa poolSize
+      poolExtra: 20, // pool total = poolSize + poolExtra; no seco só usa poolSize. Pouco: cada carro a mais pesa no fps
       speedScale: 0.68,
       junctionSpeedScale: 0.72,
       accelScale: 0.65,

@@ -53,7 +53,7 @@ function playDays(spec, choose, seed) {
   const signals = createSignals(city, config.signals);
   const traffic = withCars ? createTraffic({ city, graph, signals, rng: run.fork('trânsito'), config: config.traffic, rainConfig: config.weather.traffic }) : { vehicles: [], step() {} };
   const rules = createRules({ city, signals, traffic, bike, economy, events, rng: run.fork('radares'), config: config.rules });
-  const pilot = createAutopilot({ city, graph, bike, config: { ...ap, ...profiles[profile] }, traffic: withCars ? traffic : null, signals, cameras: rules.cameras, weather });
+  const pilot = createAutopilot({ city, graph, bike, config: { ...ap, ...profiles[profile] }, traffic: withCars ? traffic : null, signals, cameras: rules.cameras, weather, wet: config.weather.bike });
 
   const results = [];
   let today = { infractions: {}, damages: 0 };

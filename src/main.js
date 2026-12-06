@@ -66,7 +66,7 @@ const signals = createSignals(city, config.signals);
 const traffic = createTraffic({ city, graph, signals, rng: run.fork('trânsito'), config: config.traffic, rainConfig: config.weather.traffic });
 const rules = createRules({ city, signals, traffic, bike, economy, events, rng: run.fork('radares'), config: config.rules });
 const pilotConfig = { ...config.autopilot, ...(botProfile ? config.autopilot.profiles[botProfile] : {}) };
-const pilot = createAutopilot({ city, graph, bike, config: pilotConfig, traffic, signals, cameras: rules.cameras, weather });
+const pilot = createAutopilot({ city, graph, bike, config: pilotConfig, traffic, signals, cameras: rules.cameras, weather, wet: config.weather.bike });
 const shift = createShift({ economy, jobs, events, config: config.shift });
 const sim = { time: 0, phase: 'menu', city, graph, weather, bike, pilot, economy, jobs, signals, traffic, rules, shift, nav: null, autopilot: !!botProfile };
 
@@ -157,8 +157,6 @@ function leaveStreet(phase, screen, data) {
 }
 // Quanto as multas do dia custariam de verdade: o jogo cobra 1/10 (config.rules), o extrato mostra o real.
 let realFinesToday = 0;
-let weatherAtDayStart = null;
-let restartingDay = false;
 events.on('fine', ({ kind }) => (realFinesToday += config.reality.fines[kind] ?? 0));
 events.on('shift:start', () => (realFinesToday = 0));
 events.on('weather:changed', ({ raining }) => {
@@ -168,13 +166,7 @@ events.on('shift:end', (data) => leaveStreet('extrato', 'extrato', { ...data, re
 events.on('game:over', (data) => leaveStreet('fim', 'fim', data));
 events.on('shift:start', ({ day }) => {
   sim.phase = 'turno';
-  if (restartingDay) {
-    weather.restore(weatherAtDayStart);
-    restartingDay = false;
-  } else {
-    weather.onDayStart(day);
-    weatherAtDayStart = weather.snapshot();
-  }
+  weather.onDayStart(day);
   bike.reset(spawn); // todo dia começa na porta de casa
   chase.snap();
   screens.hide();
@@ -242,7 +234,6 @@ function resume() {
 }
 /** Da pausa: o dia recomeça na porta de casa, com a economia de antes dele. */
 function restartDay() {
-  restartingDay = true;
   phone.close();
   resume();
   shift.restartDay();
