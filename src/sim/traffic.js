@@ -2,6 +2,7 @@
  * Trânsito: um pool fixo de veículos que andam pela faixa da direita, param no vermelho,
  * freiam para o que estiver à frente (inclusive a moto) e escolhem o caminho ao acaso em cada cruzamento.
  * Só existem perto do jogador: nascem fora da vista e somem quando ficam longe.
+ * Ônibus andam na faixa da direita e, de tempos em tempos, param no meio da via (`halted`) e depois seguem.
  */
 export function createTraffic({ city, graph, signals, rng, config: cfg }) {
   const { edges, nodes } = city;
@@ -12,6 +13,8 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
   const vehicles = Array.from({ length: cfg.poolSize }, (_, id) => ({
     id, active: false, type: 'carro', model: '', x: 0, z: 0, heading: 0, speed: 0, length: 4, width: 2,
     edge: 0, forward: true, s: 0, lane: 0, pace: 1, runsRed: false, reckless: false, stuck: 0, inNode: -1, next: -1,
+    // Ônibus: `school` = escolar; `halted` = parado no ponto; `stopS` = onde vai parar nesta via (−1: sem parada marcada).
+    school: false, halted: false, stopS: -1, dwell: 0, nextStopIn: 0,
     // Curva pelo cruzamento: Bézier cúbica da linha de retenção até a saída, alinhada com as duas faixas.
     turnNode: -1, turnIn: 0, turnSpan: 1, uTurn: false, p0x: 0, p0z: 0, c1x: 0, c1z: 0, c2x: 0, c2z: 0, p3x: 0, p3z: 0,
   }));
@@ -69,6 +72,7 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
     const wait = !committed && mustWait(v, endNode, stopAt, player);
     let free = gapAhead(v, player) - cfg.followGap;
     if (wait) free = Math.min(free, stopAt - v.s);
+    if (v.type === 'onibus') free = Math.min(free, busStop(v, dt, stopAt));
 
     // Chega no cruzamento em velocidade de curva: sem isso entraria a 100 km/h numa rua curta com sinal fechado.
     const turnSpeed = nextEdge(v, endNode) === v.edge ? cfg.uTurnSpeed : cfg.junctionSpeed;
@@ -88,6 +92,35 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
     if (v.active) place(v, 1 - Math.exp(-cfg.smoothing * dt));
     unstick(v, dt, focus);
   }
+
+  /**
+   * Parada do ônibus: rodados `nextStopIn` metros, marca um ponto à frente na via atual, longe do cruzamento
+   * e onde dá para parar sem tranco; chega nele, espera `dwell` segundos e segue. Devolve a distância até o ponto.
+   */
+  function busStop(v, dt, stopAt) {
+    if (v.stopS < 0) {
+      v.nextStopIn -= v.speed * dt;
+      if (v.nextStopIn > 0 || v.inNode >= 0 || v.turnNode >= 0) return Infinity;
+      const at = v.s + (v.speed * v.speed) / (2 * cfg.brake) + 2;
+      if (at > stopAt - cfg.busStopClear) return Infinity; // não cabe nesta via: tenta na próxima
+      v.stopS = at;
+      v.dwell = rng.range(...cfg.busDwell);
+    }
+    if (v.s >= v.stopS - 0.5 && v.speed < 0.3) {
+      v.halted = true;
+      v.dwell -= dt;
+      if (v.dwell <= 0) {
+        v.halted = false;
+        v.stopS = -1;
+        v.nextStopIn = rng.range(...cfg.busStopEvery);
+        return Infinity;
+      }
+    }
+    return Math.max(0, v.stopS - v.s);
+  }
+
+  /** Faixa em que o veículo sai na via `out`: o ônibus vai sempre para a da direita; os outros mantêm a sua. */
+  const exitLane = (v, out) => (v.type === 'onibus' ? out.lanes - 1 : Math.min(v.lane, out.lanes - 1));
 
   /** Vermelho, amarelo que ainda dá para respeitar, cruzamento ocupado por outra faixa ou sem espaço na saída. */
   function mustWait(v, nodeId, stopAt, focus) {
@@ -196,7 +229,7 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
     v.edge = next;
     v.forward = edges[next].a === nodeId;
     v.s -= travelled;
-    v.lane = Math.min(v.lane, edges[next].lanes - 1);
+    v.lane = exitLane(v, edges[next]);
   }
 
   /** Aproxima a posição desenhada do ponto ideal na faixa; `k = 1` encaixa de vez. */
@@ -251,7 +284,7 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
     const forward = out.a === nodeId;
     const radius = nodes[nodeId].radius;
     lanePoint(v.edge, v.forward, entry, v.lane, v.reckless, point);
-    lanePoint(next, forward, radius, Math.min(v.lane, out.lanes - 1), v.reckless, exitPoint);
+    lanePoint(next, forward, radius, exitLane(v, out), v.reckless, exitPoint);
     const inSide = v.forward ? 1 : -1;
     const outSide = forward ? 1 : -1;
     const dx0 = edges[v.edge].dir.x * inSide;
@@ -299,13 +332,22 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
 
   /** Veículo travado há muito tempo e longe do jogador some, para um nó cego não virar engarrafamento eterno. */
   function unstick(v, dt, focus) {
-    v.stuck = v.speed < 0.2 ? v.stuck + dt : 0;
+    v.stuck = v.speed < 0.2 && !v.halted ? v.stuck + dt : 0; // ônibus no ponto não está travado
     if (v.stuck > cfg.stuckTime && Math.hypot(v.x - focus.x, v.z - focus.z) > cfg.stuckMinDistance) remove(v);
+  }
+
+  /** Sorteia o que vai nascer: moto de entregador, ônibus ou um carro/caminhão da frota. */
+  function pickKind() {
+    if (rng.chance(cfg.motoShare)) return cfg.moto;
+    if (rng.chance(cfg.busShare)) return rng.pick(cfg.buses);
+    return rng.pick(cfg.fleet);
   }
 
   function spawn(focus) {
     const v = vehicles.find((w) => !w.active);
     if (!v) return;
+    const kind = pickKind();
+    const bus = kind.type === 'onibus';
     // ponytail: sorteia vias da cidade inteira até cair no anel em volta do jogador (~6% de acerto por tentativa).
     for (let attempt = 0; attempt < cfg.spawnTries; attempt++) {
       const edge = rng.pick(edges);
@@ -314,12 +356,15 @@ export function createTraffic({ city, graph, signals, rng, config: cfg }) {
       graph.pointOnEdge(edge.id, forward ? t : 1 - t, 0, point);
       const distance = Math.hypot(point.x - focus.x, point.z - focus.z);
       if (distance < cfg.spawnMin || distance > cfg.spawnMax) continue;
-      if (vehicles.some((w) => w.active && Math.hypot(w.x - point.x, w.z - point.z) < cfg.spawnClearance)) continue;
-      const moto = rng.chance(cfg.motoShare);
-      Object.assign(v, { reckless: false }, moto ? cfg.moto : rng.pick(cfg.fleet), {
-        active: true, edge: edge.id, forward, lane: rng.int(0, edge.lanes - 1),
-        pace: moto ? rng.range(...cfg.motoPace) : 1 + rng.range(-cfg.speedVariance, cfg.speedVariance),
-        runsRed: rng.chance(moto ? cfg.motoRunRed : cfg.runRedShare), stuck: 0, inNode: -1, next: -1, turnNode: -1,
+      // Folga mínima entre os centros; um ônibus precisa de mais que um carro.
+      const clearance = (w) => Math.max(cfg.spawnClearance, (w.length + kind.length) / 2 + cfg.followGap);
+      if (vehicles.some((w) => w.active && Math.hypot(w.x - point.x, w.z - point.z) < clearance(w))) continue;
+      const moto = kind === cfg.moto;
+      const pace = moto ? rng.range(...cfg.motoPace) : bus ? rng.range(...cfg.busPace) : 1 + rng.range(-cfg.speedVariance, cfg.speedVariance);
+      Object.assign(v, { reckless: false, school: false }, kind, {
+        active: true, edge: edge.id, forward, lane: bus ? edge.lanes - 1 : rng.int(0, edge.lanes - 1), pace,
+        runsRed: !bus && rng.chance(moto ? cfg.motoRunRed : cfg.runRedShare), stuck: 0, inNode: -1, next: -1, turnNode: -1,
+        halted: false, stopS: -1, dwell: 0, nextStopIn: bus ? rng.range(...cfg.busStopEvery) : 0,
       });
       v.s = t * edge.length;
       v.speed = 0; // nasce parado: longe da vista, e nunca em cima de um sinal vermelho sem espaço para frear

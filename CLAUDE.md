@@ -38,7 +38,7 @@ src/
            bike.js  traffic.js  signals.js  rules.js  jobs.js  economy.js  shift.js  autopilot.js
   render/  scene.js (céu, luz do fim de tarde à noite, sombras)  assets.js
            cityView.js (+ terrain.js  roads.js  buildings.js  streetLights.js  batch.js, as partes dele)
-           bikeView.js  crashView.js  trafficView.js  markersView.js (destino + rota no chão)  camera.js  effects.js
+           bikeView.js  crashView.js  trafficView.js (+ buses.js, os ônibus montados em geometria)  markersView.js (destino + rota no chão)  camera.js  effects.js
   ui/      base.css  tokens.css  phone/  hud.js  screens.js (menu, pausa, extrato, fim, configurações)  settings.js  tutorial.js
   audio/   audio.js
 test/      um arquivo por módulo de sim/
@@ -111,7 +111,8 @@ createSignals(city, config.signals) → { step(dt), stateFor(nodeId, edgeId) →
 
 // sim/traffic.js
 createTraffic({ city, graph, signals, rng, config: config.traffic }) → {
-  vehicles: [{ id, active, type: 'carro'|'moto'|'onibus'|'caminhao', model, x, z, heading, speed, length, width, reckless }],  // pool fixo; reckless = moto de outro entregador
+  vehicles: [{ id, active, type: 'carro'|'moto'|'onibus'|'caminhao', model, x, z, heading, speed, length, width, reckless,
+              school, halted }],  // pool fixo; reckless = moto de outro entregador; school = ônibus escolar; halted = ônibus parado no ponto
   step(dt, focus /* a moto: {x,z,heading,speed} */),
 }
 
@@ -130,8 +131,10 @@ createJobs({ city, graph, rng, events, economy, config: config.jobs }) → {
   step(dt, bike), accept(offerId), decline(offerId),
 }
 
-// sim/rules.js      colisão moto×veículo, multa de sinal vermelho e contramão
-createRules({ city, graph, signals, traffic, bike, economy, events, config: config.rules }) → { step(dt) }
+// sim/rules.js      colisão moto×veículo, multa de sinal vermelho, contramão, calçada e ultrapassar ônibus parado
+createRules({ city, graph, signals, traffic, bike, economy, events, config: config.rules }) → {
+  step(dt), cameras, cameraAhead() → { id, distance } | null, sidewalkLeft, busAhead /* ônibus parado à frente: { distance, kind: 'onibus'|'escolar' } | null */,
+}
 
 // sim/shift.js      relógio do turno, contas do dia e fins de jogo; o turno só fecha sem entrega em andamento
 createShift({ economy, jobs, events, config: config.shift }) → {
@@ -149,7 +152,7 @@ createShift({ economy, jobs, events, config: config.shift }) → {
 | `job:accepted` / `job:pickup` | `{ job }` |
 | `job:delivered` | `{ job, pay, tip, lateBy }` |
 | `job:cancelled` | `{ job, reason }` |
-| `fine` | `{ kind: 'sinal'|'contramao', amount }` |
+| `fine` | `{ kind: 'sinal'|'contramao'|'calcada'|'ultrapassagem', amount }` |
 | `crash` | `{ vehicleId, relSpeed }` |
 | `bump` | `{ kind: 'veiculo'|'parede', speed }` |
 | `horn` | `{ x, z, from: 'jogador'|'transito' }` |

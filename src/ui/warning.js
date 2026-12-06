@@ -1,6 +1,7 @@
 /**
  * Aviso de trânsito no canto esquerdo: placa + texto grande, entra deslizando, barra que esvazia.
- * `show('radar', metros, fração)` · `show('calcada', segundos, fração)` · `show(null)` esconde.
+ * `show('radar', metros, fração)` · `show('calcada', segundos, fração)` · `show('onibus' | 'escolar', metros, fração)`
+ * · `show(null)` esconde.
  */
 import { copy } from './copy.js';
 import { distance } from './format.js';
@@ -20,9 +21,17 @@ const SIGNS = {
     <line x1="21" y1="79" x2="79" y2="21" stroke="#d7261e" stroke-width="10"/>
   </svg>`,
 };
+// Proibido ultrapassar: dois carros lado a lado, o da esquerda em vermelho.
+SIGNS.onibus = SIGNS.escolar = `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="43" fill="#fff" stroke="#d7261e" stroke-width="10"/>
+    <g><rect x="27" y="30" width="17" height="38" rx="5" fill="#d7261e"/><rect x="56" y="30" width="17" height="38" rx="5" fill="#111"/></g>
+    <g fill="#fff"><rect x="30" y="36" width="11" height="7" rx="2"/><rect x="59" y="36" width="11" height="7" rx="2"/></g>
+  </svg>`;
 
 const format = {
   radar: (meters) => distance(meters),
+  onibus: (meters) => distance(meters),
+  escolar: (meters) => distance(meters),
   calcada: (seconds) => `${seconds.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`,
 };
 

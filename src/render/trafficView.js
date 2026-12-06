@@ -1,8 +1,9 @@
-/** Veículos (modelos instanciados) e semáforos (poste + lâmpada colorida por aproximação). */
+/** Veículos (modelos instanciados, ônibus montados em buses.js) e semáforos (poste + lâmpada colorida por aproximação). */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBike } from './bikeView.js';
+import { createBusBatch } from './buses.js';
 import { glowTexture } from './streetLights.js';
 
 const LOOK = {
@@ -17,12 +18,13 @@ const LOOK = {
   helmet: 0xe9ecf2,
 };
 
-export function createTrafficView({ scene, assets, traffic, fleet }) {
+export function createTrafficView({ scene, assets, traffic, fleet, buses }) {
   const dummy = new THREE.Object3D();
   let batches = null; // model → { meshes, scale, count }
 
   const motos = createMotoBatch(scene, traffic.vehicles.length);
   const lights = createCarLights(scene, traffic.vehicles.length);
+  const busBatches = new Map(buses.map((kind) => [kind.model, createBusBatch(scene, kind, traffic.vehicles.length)]));
   assets.loadAll([...new Set(fleet.map((kind) => kind.model))]).then((models) => {
     batches = new Map();
     for (const kind of fleet) {
@@ -44,10 +46,17 @@ export function createTrafficView({ scene, assets, traffic, fleet }) {
       for (const batch of batches.values()) batch.count = 0;
       motos.begin();
       lights.begin();
+      const seconds = performance.now() / 1000;
+      for (const bus of busBatches.values()) bus.begin(seconds);
       for (const v of traffic.vehicles) {
         if (!v.active) continue;
         if (v.type === 'moto') {
           motos.add(v);
+          continue;
+        }
+        if (v.type === 'onibus') {
+          busBatches.get(v.model).add(v);
+          lights.add(v);
           continue;
         }
         const batch = batches.get(v.model);
@@ -67,6 +76,7 @@ export function createTrafficView({ scene, assets, traffic, fleet }) {
       }
       motos.end();
       lights.end();
+      for (const bus of busBatches.values()) bus.end();
     },
     setNight: lights.setNight,
   };
