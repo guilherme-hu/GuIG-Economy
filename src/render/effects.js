@@ -1,11 +1,13 @@
 /**
- * Partículas: fumaça de pneu na freada forte e na curva no limite, faíscas nas batidas.
+ * Partículas: fumaça de pneu na freada forte (roda travada, a mais densa) e na curva no limite, faíscas nas batidas.
  * Um único `THREE.Points` com um pool fixo; cada partícula tem cor, opacidade e tamanho próprios.
  */
 import * as THREE from 'three';
 
-const POOL = 160;
+const POOL = 280;
 const SMOKE = { color: 0xd8d4cc, life: 1.1, size: 1.4, grow: 2.2, rate: 40, minSpeed: 6, decel: 15, lean: 0.5, leanSpeed: 14 };
+// Roda travada no freio forte: nuvem densa e larga que fica para trás no asfalto; `rate` cresce com `bike.skid`.
+const LOCKED = { color: 0xe4e1db, life: 1.6, size: 1.7, grow: 2.8, rate: [35, 110], fade: 0.75, spread: 0.5 };
 const BURNOUT = { color: 0xffffff, life: 1.35, size: 0.25, grow: 3.5, rate: 24, fade: 0.58 };
 const SPARK = { color: 0xffb04a, life: 0.45, size: 0.35, count: 18, speed: 7 };
 
@@ -74,11 +76,27 @@ export function createEffects({ scene, bike }) {
       }
       return;
     }
-    if (!skidding && !bike.rearLocked) return;
+    if (bike.rearLocked) return emitLocked(dt, speed);
+    if (!skidding) return;
     smokeDebt += SMOKE.rate * dt;
     for (; smokeDebt >= 1; smokeDebt--) {
       const back = 0.7;
       emit(bike.x - Math.cos(bike.heading) * back, 0.25, bike.z - Math.sin(bike.heading) * back, (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, (Math.random() - 0.5) * 1.2, SMOKE);
+    }
+  }
+
+  /** Fumaça da roda travada: sai do pneu de trás, espalhada para os dois lados, e quase não acompanha a moto. */
+  function emitLocked(dt, speed) {
+    const dx = Math.cos(bike.heading);
+    const dz = Math.sin(bike.heading);
+    const [low, high] = LOCKED.rate;
+    smokeDebt += (low + (high - low) * bike.skid) * dt;
+    for (; smokeDebt >= 1; smokeDebt--) {
+      const side = (Math.random() - 0.5) * 2 * LOCKED.spread;
+      const back = 0.65 + Math.random() * 0.2;
+      const carry = speed * 0.15 * Math.random(); // um pouco do embalo: a nuvem se arrasta atrás do pneu
+      emit(bike.x - dx * back - dz * side, 0.2, bike.z - dz * back + dx * side,
+        dx * carry - dz * side * 1.6, 0.5 + Math.random() * 0.7, dz * carry + dx * side * 1.6, LOCKED);
     }
   }
 
