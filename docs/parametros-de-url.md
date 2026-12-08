@@ -15,6 +15,7 @@ Sem parâmetro nenhum, o jogo abre no menu, como para qualquer jogador.
 | `vel` | número (ex.: `3`) | Acelera o tempo do jogo. Só vale junto com `bot` |
 | `debug` | `mapa` | Abre a vista aérea do mapa inteiro, com arrastar, girar e zoom |
 | `cam` | `x,z,distância,inclinação,giro` | Fixa a câmera da vista aérea. Só vale junto com `debug=mapa` |
+| `chuva` | `1` | Força chuva desde o início (para testar pista molhada, gotas e trânsito lento no Dia 1) |
 
 ## `bot`: o robô joga sozinho
 

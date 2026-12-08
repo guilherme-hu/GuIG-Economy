@@ -162,3 +162,51 @@ test('trânsito: no cruzamento o carro faz a curva, sem andar de lado nem girar 
   assert.ok(worstSlide < 2, `andou de lado a ${worstSlide.toFixed(1)} m/s`);
   assert.ok(worstTurn < 6, `girou a ${worstTurn.toFixed(1)} rad/s`);
 });
+
+test('trânsito na chuva: fica mais lento e mais congestionado, sem travar nem furar vermelho à toa', () => {
+  const centro = city.nodes.find((n) => n.district === 'centro' && n.signal);
+  const lot = city.lots.filter((l) => l.district === 'centro').sort((a, b) => Math.hypot(a.x - centro.x, a.z - centro.z) - Math.hypot(b.x - centro.x, b.z - centro.z))[0];
+  const focus = { x: lot.x, z: lot.z, heading: 0, speed: 0 };
+
+  const simulate = (rain) => {
+    const signals = createSignals(city, config.signals);
+    const traffic = createTraffic({ city, graph, signals, rng: createRng(19).fork('trânsito'), config: config.traffic, rainConfig: config.weather.traffic });
+    let speedSum = 0;
+    let speedSamples = 0;
+    let maxActive = 0;
+    let longestStuck = 0;
+    let violations = 0;
+    for (let i = 0; i < 60 * 120; i++) {
+      const before = traffic.vehicles.map((v) => (v.active ? { edge: v.edge, s: v.s } : null));
+      signals.step(DT);
+      traffic.step(DT, focus, rain);
+      let active = 0;
+      for (let k = 0; k < traffic.vehicles.length; k++) {
+        const v = traffic.vehicles[k];
+        if (!v.active) continue;
+        active++;
+        longestStuck = Math.max(longestStuck, v.stuck);
+        if (i >= 60 * 40) {
+          speedSum += v.speed;
+          speedSamples++;
+        }
+        const was = before[k];
+        if (was && was.edge === v.edge) {
+          const edge = city.edges[v.edge];
+          const node = v.forward ? edge.b : edge.a;
+          const line = edge.length - city.nodes[node].radius - v.length / 2 + 1.5;
+          if (!v.runsRed && was.s < line && v.s >= line && signals.stateFor(node, v.edge) === 'vermelho') violations++;
+        }
+      }
+      if (active > maxActive) maxActive = active;
+    }
+    return { avgSpeed: speedSum / Math.max(1, speedSamples), maxActive, longestStuck, violations };
+  };
+
+  const dry = simulate(0);
+  const rainy = simulate(1);
+  assert.ok(rainy.maxActive > dry.maxActive, `esperava mais veículos na chuva (${rainy.maxActive}) que no seco (${dry.maxActive})`);
+  assert.ok(rainy.avgSpeed < dry.avgSpeed * 0.9, `esperava trânsito mais lento na chuva (${(rainy.avgSpeed * 3.6).toFixed(1)} vs ${(dry.avgSpeed * 3.6).toFixed(1)} km/h)`);
+  assert.ok(rainy.longestStuck < 120, `engarrafamento travado na chuva: ${rainy.longestStuck.toFixed(0)} s`);
+  assert.equal(rainy.violations, 0);
+});

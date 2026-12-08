@@ -141,7 +141,12 @@ Cada marco é uma issue no GitHub e termina com o jogo rodando, verificado confo
   *Verificado:* `npm test` (70 testes); `scripts/balance.js` com cauteloso e apressado, 3 dias × 3 sementes, com e sem carros (resultados em `docs/valores-e-fontes.md`, seção 4); `dist/` servido por `python3 -m http.server` no Chromium headless, sem erro no console, com o robô cauteloso jogando um turno inteiro até o extrato (5 entregas, líquido R$ 18,46).
   *Não verificado:* o turno completo com carros no navegador (o robô bate no trânsito antes do fim, como na simulação) e a publicação no Pages, que só acontece depois do merge.
 
-Fora do escopo (só se sobrar tempo, depois do M7): chuva com bônus e pista lisa, pedestres, gamepad, ranking local.
+- [x] **M8 — Chuva.** (#37) Chuva garantida no 2º dia e 50% de chance a partir do 3º dia, com transição suave de 6 s (`sim/weather.js`). Pista escorregadia (frenagem mais longa, curvas mais abertas e derrapagem acentuada em `sim/bike.js`), trânsito mais lento e congestionado (`sim/traffic.js`), maior chance de tarifa dinâmica (`sim/jobs.js`), gotas na tela atrapalhando a visibilidade (`ui/rainOverlay.js`), chuva 3D/céu nublado/asfalto molhado/spray (`render/rainView.js`, `scene.js`, `roads.js`, `effects.js`) e som de chuva sintetizado (`audio/audio.js`). Tudo procedural (zero assets de terceiros novos).
+  *Aceite:* `npm test` passa (incluindo testes de clima, pista molhada, trânsito congestionado e tarifa dinâmica na chuva); Dia 1 segue seco sem regressões; Dia 2 (e `?chuva=1`) mostra céu fechado, pista molhada, chuva 3D, gotas escorrendo na tela, aviso no celular e indicador no HUD sem erros no console.
+  *Verificado:* `npm test` (87/87 testes passando, sendo 80 originais sem regressão + 7 novos de clima, pista molhada, trânsito na chuva e tarifa dinâmica); `npm run build` (build limpo em `dist/`); `node scripts/balance.js 3 bom+sinais 2` rodando 3 dias completos sem erros. Na revisão: chegada ao dia 2 pelo jogo (fim do dia 1 → extrato → dia 2 com chuva, aviso, HUD e gotas), noite com chuva, pausa e "Recomeçar o dia" mantendo a chuva, console limpo.
+  *Não verificado:* dias 3 em diante no navegador (só no teste de 200 dias sorteados) e o fps numa máquina com placa de vídeo.
+
+Fora do escopo (só se sobrar tempo, depois do M8): pedestres, gamepad, ranking local.
 
 ## 5. Prompts
 

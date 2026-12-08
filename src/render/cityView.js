@@ -7,7 +7,8 @@ import { createTerrain } from './terrain.js';
 
 export function createCityView({ city, config, scene, assets }) {
   const group = new THREE.Group();
-  group.add(createTerrain(city), createLotPads(city), createRoads(city, config));
+  const roads = createRoads(city, config);
+  group.add(createTerrain(city), createLotPads(city), roads);
   group.traverse((mesh) => (mesh.receiveShadow = true));
   const lamps = createStreetLights(city);
   group.add(lamps.group);
@@ -34,6 +35,10 @@ export function createCityView({ city, config, scene, assets }) {
     setNight(k) {
       lamps.setNight(k);
       for (const material of windows) material.emissiveIntensity = k * 2.2;
+    },
+    /** 0 = seco, 1 = pista encharcada: escurece e aumenta o brilho do asfalto. */
+    setRain(wetness) {
+      roads.userData.setWetness?.(wetness);
     },
   };
   return view;

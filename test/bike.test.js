@@ -177,3 +177,37 @@ test('batendo bem de frente no limite da calçada, a posição nunca vira NaN', 
     }
   }
 });
+
+test('pista molhada: frenagem mais longa, curva mais aberta e derrapagem mais pronunciada', () => {
+  const make = () => createBike(config.bike, { ...straightRoad(), wet: config.weather.bike }, { x: 100, z: 0, heading: 0 });
+  const stepFor = (bike, input, seconds, wetness) => {
+    for (let i = 0; i < seconds / DT; i++) bike.step({ throttle: 0, steer: 0, brake: false, ...input }, DT, wetness);
+  };
+
+  // Frenagem: mesma velocidade inicial, distância até parar é bem maior no molhado
+  const dryBrake = make();
+  const wetBrake = make();
+  dryBrake.speed = wetBrake.speed = 22;
+  stepFor(dryBrake, { brake: true }, 3, 0);
+  stepFor(wetBrake, { brake: true }, 3, 1);
+  assert.ok(wetBrake.x > dryBrake.x + 4, `molhado parou em ${(wetBrake.x - 100).toFixed(1)} m vs seco ${(dryBrake.x - 100).toFixed(1)} m`);
+
+  // Curva em alta velocidade: molhado vira menos (raio maior) e apresenta escorregamento lateral
+  const dryTurn = make();
+  const wetTurn = make();
+  dryTurn.speed = wetTurn.speed = 25;
+  stepFor(dryTurn, { throttle: 1, steer: 1 }, 0.6, 0);
+  stepFor(wetTurn, { throttle: 1, steer: 1 }, 0.6, 1);
+  const dryTravel = dryTurn.heading - dryTurn.slipAngle;
+  const wetTravel = wetTurn.heading - wetTurn.slipAngle;
+  assert.ok(wetTravel < dryTravel, `curva no molhado deveria abrir mais: ${wetTravel.toFixed(3)} vs ${dryTravel.toFixed(3)}`);
+  assert.ok(wetTurn.slipAngle > dryTurn.slipAngle + 0.05, `esperava escorregamento no molhado: ${wetTurn.slipAngle.toFixed(3)}`);
+
+  // Derrapagem no freio forte: trava mais cedo e desliza mais no molhado
+  const drySkid = make();
+  const wetSkid = make();
+  drySkid.speed = wetSkid.speed = 18;
+  stepFor(drySkid, { brake: true, steer: 1 }, 0.4, 0);
+  stepFor(wetSkid, { brake: true, steer: 1 }, 0.4, 1);
+  assert.ok(wetSkid.slipAngle > drySkid.slipAngle, `slip molhado ${wetSkid.slipAngle.toFixed(3)} vs seco ${drySkid.slipAngle.toFixed(3)}`);
+});

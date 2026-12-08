@@ -20,6 +20,7 @@ import { createAutopilot } from '../src/sim/autopilot.js';
 import { createSignals } from '../src/sim/signals.js';
 import { createTraffic } from '../src/sim/traffic.js';
 import { createRules } from '../src/sim/rules.js';
+import { createWeather } from '../src/sim/weather.js';
 
 const DT = 1 / 60;
 const days = Number(process.argv[2] ?? 3);
@@ -45,19 +46,21 @@ function playDays(spec, choose, seed) {
   const home = city.pois[city.homeId];
   const homeEdge = city.edges[home.edge];
   const spawn = { ...graph.pointOnEdge(home.edge, home.t, home.side * config.city.street.laneWidth * 0.5), heading: Math.atan2(homeEdge.dir.z, homeEdge.dir.x) };
-  const bike = createBike(config.bike, { city, graph }, spawn);
-  const jobs = createJobs({ city, graph, rng: run.fork('ofertas'), events, economy, config: config.jobs });
+  const weather = createWeather({ rng: run.fork('clima'), events, config: config.weather });
+  const bike = createBike(config.bike, { city, graph, wet: config.weather.bike }, spawn);
+  const jobs = createJobs({ city, graph, rng: run.fork('ofertas'), events, economy, config: config.jobs, weather, rainConfig: config.weather.jobs });
   const shift = createShift({ economy, jobs, events, config: config.shift });
   const signals = createSignals(city, config.signals);
-  const traffic = withCars ? createTraffic({ city, graph, signals, rng: run.fork('trânsito'), config: config.traffic }) : { vehicles: [], step() {} };
+  const traffic = withCars ? createTraffic({ city, graph, signals, rng: run.fork('trânsito'), config: config.traffic, rainConfig: config.weather.traffic }) : { vehicles: [], step() {} };
   const rules = createRules({ city, signals, traffic, bike, economy, events, rng: run.fork('radares'), config: config.rules });
-  const pilot = createAutopilot({ city, graph, bike, config: { ...ap, ...profiles[profile] }, traffic: withCars ? traffic : null, signals, cameras: rules.cameras });
+  const pilot = createAutopilot({ city, graph, bike, config: { ...ap, ...profiles[profile] }, traffic: withCars ? traffic : null, signals, cameras: rules.cameras, weather, wet: config.weather.bike });
 
   const results = [];
   let today = { infractions: {}, damages: 0 };
   events.on('fine', ({ kind }) => (today.infractions[kind] = (today.infractions[kind] ?? 0) + 1));
   events.on('damage', () => today.damages++);
-  events.on('shift:end', ({ statement, bills, metBills }) => results.push({ ...statement, bills, metBills, ...today }));
+  events.on('shift:start', ({ day }) => weather.onDayStart(day));
+  events.on('shift:end', ({ statement, bills, metBills }) => results.push({ ...statement, bills, metBills, rain: weather.raining, ...today }));
   events.on('game:over', ({ reason }) => results.push({ over: reason, rating: economy.rating, ...economy.day, minutes: (config.shift.duration - shift.timeLeft) / 60, ...today }));
   events.on('crash', ({ vehicleId, kind, relSpeed }) => {
     const v = traffic.vehicles[vehicleId];
@@ -87,12 +90,13 @@ function playDays(spec, choose, seed) {
         else pilot.stop();
       }
       const before = bike.distance;
-      bike.step(pilot.active ? pilot.step(DT) : { throttle: 0, steer: 0, brake: true, horn: false }, DT);
+      weather.step(DT);
+      bike.step(pilot.active ? pilot.step(DT) : { throttle: 0, steer: 0, brake: true, horn: false }, DT, weather.wetness);
       economy.chargeFuel(bike.distance - before);
       economy.tick(DT);
       jobs.step(DT, bike);
       signals.step(DT);
-      traffic.step(DT, bike);
+      traffic.step(DT, bike, weather.intensity);
       rules.step(DT);
       shift.step(DT);
     }

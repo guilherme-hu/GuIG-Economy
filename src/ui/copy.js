@@ -69,6 +69,7 @@ export const copy = {
   hud: {
     speedUnit: 'km/h',
     shift: 'Turno',
+    rain: 'Chuva',
     phase: { coleta: 'Coleta', entrega: 'Entrega' },
     late: 'Atrasado',
     turn: {
@@ -226,6 +227,11 @@ export const copy = {
       kind: 'info',
       title: 'Você está online',
       text: 'Boas entregas.',
+    }),
+    rainStart: () => ({
+      kind: 'info',
+      title: 'Chuva na cidade',
+      text: 'Pista escorregadia e trânsito lento. Mais corridas com alta demanda disponíveis.',
     }),
   },
 

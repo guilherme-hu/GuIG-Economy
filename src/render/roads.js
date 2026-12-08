@@ -85,12 +85,27 @@ export function createRoads(city, cfg) {
   }
 
   const paint = (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.8 });
+  const sidewalkMat = groundMaterial(LOOK.sidewalk, 0.14, 21);
+  const asphaltMat = groundMaterial(LOOK.asphalt, 0.3, 22);
+  const whiteMat = paint(LOOK.white);
+  const yellowMat = paint(LOOK.yellow);
   group.add(
-    new THREE.Mesh(sidewalk.build(), groundMaterial(LOOK.sidewalk, 0.14, 21)),
-    new THREE.Mesh(asphalt.build(), groundMaterial(LOOK.asphalt, 0.3, 22)),
-    new THREE.Mesh(white.build(), paint(LOOK.white)),
-    new THREE.Mesh(yellow.build(), paint(LOOK.yellow)),
+    new THREE.Mesh(sidewalk.build(), sidewalkMat),
+    new THREE.Mesh(asphalt.build(), asphaltMat),
+    new THREE.Mesh(white.build(), whiteMat),
+    new THREE.Mesh(yellow.build(), yellowMat),
   );
+  /** Pista molhada: asfalto mais escuro e polido, refletindo postes, semáforos e faróis. */
+  group.userData.setWetness = (wetness) => {
+    const w = Math.min(Math.max(wetness, 0), 1);
+    asphaltMat.roughness = 0.95 - w * 0.72;
+    asphaltMat.metalness = w * 0.18;
+    asphaltMat.color.setScalar(1 - w * 0.38);
+    sidewalkMat.roughness = 0.95 - w * 0.55;
+    sidewalkMat.color.setScalar(1 - w * 0.22);
+    whiteMat.roughness = 0.8 - w * 0.55;
+    yellowMat.roughness = 0.8 - w * 0.55;
+  };
   return group;
 }
 

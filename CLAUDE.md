@@ -35,11 +35,11 @@ src/
   main.js  config.js
   core/    loop.js  events.js  rng.js  input.js
   sim/     city/generator.js  city/graph.js  (+ city/geometry.js  city/lots.js  city/pois.js, internos do gerador)
-           bike.js  traffic.js  signals.js  rules.js  jobs.js  economy.js  shift.js  autopilot.js
-  render/  scene.js (céu, luz do fim de tarde à noite, sombras)  assets.js
+           bike.js  traffic.js  signals.js  rules.js  jobs.js  economy.js  shift.js  weather.js  autopilot.js
+  render/  scene.js (céu, luz do fim de tarde à noite, chuva, sombras)  assets.js
            cityView.js (+ terrain.js  roads.js  buildings.js  streetLights.js  batch.js, as partes dele)
-           bikeView.js  crashView.js  trafficView.js  markersView.js (destino + rota no chão)  camera.js  effects.js
-  ui/      base.css  tokens.css  phone/  hud.js  screens.js (menu, pausa, extrato, fim, configurações)  settings.js  tutorial.js
+           bikeView.js  crashView.js  trafficView.js  markersView.js (destino + rota no chão)  rainView.js  camera.js  effects.js
+  ui/      base.css  tokens.css  phone/  hud.js  rainOverlay.js  screens.js (menu, pausa, extrato, fim, configurações)  settings.js  tutorial.js
   audio/   audio.js
 test/      um arquivo por módulo de sim/
 ```
@@ -93,15 +93,15 @@ createGraph(city) → {
 }
 
 // sim/bike.js
-createBike(config.bike, graph, spawn: {x,z,heading}) → {
-  x, z, heading, speed, lean, steer, radius, road /* último nearestEdge */, distance /* m rodados */,
-  step(inputState, dt), reset(spawn),
+createBike(config.bike, { city, graph, wet? /* config.weather.bike */ }, spawn: {x,z,heading}) → {
+  x, z, heading, speed, lean, steer, radius, road /* último nearestEdge */, distance /* m rodados */, wetness,
+  step(inputState, dt, wetness = 0), reset(spawn),
 }
 
 // sim/autopilot.js   segue uma rota pela faixa da direita devolvendo o mesmo inputState do teclado
 // com traffic/signals/cameras, freia para o veículo à frente, cede a quem está no cruzamento e para no sinal
 // conforme config.obeyLights ('sempre' | 'radar' | 'nunca'); perfis prontos em config.autopilot.profiles
-createAutopilot({ city, graph, bike, config: config.autopilot, traffic?, signals?, cameras? }) → {
+createAutopilot({ city, graph, bike, config: config.autopilot, traffic?, signals?, cameras?, weather?, wet? /* config.weather.bike */ }) → {
   active, arrived, wanted /* m/s que ele tenta manter */, limitedBy /* 'via'|'veículo à frente'|'cruzamento' */, input,
   follow(route /* de graph.route */), goTo({ edge, t }) → boolean, stop(), step(dt) → inputState,
 }
@@ -110,9 +110,9 @@ createAutopilot({ city, graph, bike, config: config.autopilot, traffic?, signals
 createSignals(city, config.signals) → { step(dt), stateFor(nodeId, edgeId) → 'verde'|'amarelo'|'vermelho'|null }
 
 // sim/traffic.js
-createTraffic({ city, graph, signals, rng, config: config.traffic }) → {
+createTraffic({ city, graph, signals, rng, config: config.traffic, rainConfig? /* config.weather.traffic */ }) → {
   vehicles: [{ id, active, type: 'carro'|'moto'|'onibus'|'caminhao', model, x, z, heading, speed, length, width, reckless }],  // pool fixo; reckless = moto de outro entregador
-  step(dt, focus /* a moto: {x,z,heading,speed} */),
+  step(dt, focus /* a moto: {x,z,heading,speed} */, rain /* weather.intensity */ = 0),
 }
 
 // sim/economy.js
@@ -124,7 +124,7 @@ createEconomy(config.economy, events) → {
 }
 
 // sim/jobs.js
-createJobs({ city, graph, rng, events, economy, config: config.jobs }) → {
+createJobs({ city, graph, rng, events, economy, config: config.jobs, weather?, rainConfig? /* config.weather.jobs */ }) → {
   offers: [{ id, restaurant /* poi */, customer /* poi */, distance, pay, deadline, surge, expiresIn }],
   active: null | { offer, phase: 'coleta'|'entrega', timeLeft, route, target /* poi */ },
   step(dt, bike), accept(offerId), decline(offerId),
@@ -138,6 +138,13 @@ createShift({ economy, jobs, events, config: config.shift }) → {
   day, timeLeft, bills, missedDays, running,
   start(), step(dt), nextDay() /* ou despejo */, gameOver(reason),   // emite shift:start, shift:end, game:over
   restartDay(),   // volta a economia a como estava antes do dia em andamento e chama start() de novo
+}
+
+// sim/weather.js    chuva garantida no dia 2, 50% a partir do dia 3, transição suave em `rampSeconds`
+createWeather({ rng, events, config: config.weather }) → {
+  raining, intensity /* 0..1 */, wetness /* 0..1 */,
+  onDayStart(day) /* o mesmo dia de novo (recomeço) mantém o clima sorteado */, step(dt),
+  setRain(value | null, instant?),  // emite weather:changed
 }
 ```
 
@@ -157,6 +164,7 @@ createShift({ economy, jobs, events, config: config.shift }) → {
 | `rating:changed` | `{ rating, delta }` |
 | `shift:start` | `{ day, bills }` |
 | `shift:end` | `{ day, statement, metBills }` |
+| `weather:changed` | `{ raining, intensity, day }` |
 | `game:over` | `{ reason: 'acidente'|'desativado'|'despejado', stats }` |
 
 Precisa mudar o contrato? Mude aqui no mesmo commit e avise no relatório final.
@@ -164,7 +172,7 @@ Precisa mudar o contrato? Mude aqui no mesmo commit e avise no relatório final.
 ## Como verificar sem um humano jogando
 
 `window.__game` (sempre disponível) expõe `sim`, `config`, `events`, `loop`, `view` (`stage`, `cityView`, `aerial`), e:
-`state()` (resumo JSON), `teleport(nodeId)`, `goTo(poiId)`, `autopilot(true|false)`, `setTimeScale(n)`, `acceptOffer(i)`, `audio`, `loop.advance(nPassos)`.
+`state()` (resumo JSON), `teleport(nodeId)`, `goTo(poiId)`, `autopilot(true|false)`, `setTimeScale(n)`, `setRain(v, instant?)`, `acceptOffer(i)`, `audio`, `loop.advance(nPassos)`.
 `loop.advance(n)` também desenha um quadro: com o painel do navegador escondido o `requestAnimationFrame` para, e é assim que a tela atualiza para o screenshot.
 A hora do dia segue o turno (`1 − timeLeft / duração`); para ver a noite, `sim.shift.timeLeft = 100` e `loop.advance(1)`.
 

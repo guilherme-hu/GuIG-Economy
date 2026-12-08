@@ -24,16 +24,16 @@ const SKY_SHADER = {
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`,
   fragmentShader: /* glsl */ `
-    uniform vec3 top; uniform vec3 horizon; uniform vec3 sunColor; uniform vec3 sunDir; uniform float night;
+    uniform vec3 top; uniform vec3 horizon; uniform vec3 sunColor; uniform vec3 sunDir; uniform float night; uniform float rain;
     varying vec3 vDir;
     float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
     void main() {
       vec3 dir = normalize(vDir);
       vec3 color = mix(horizon, top, pow(clamp(dir.y, 0.0, 1.0), 0.55));
       float sun = max(dot(dir, sunDir), 0.0);
-      color += sunColor * (pow(sun, 8.0) * 0.35 + pow(sun, 600.0) * 1.5) * (1.0 - night);
+      color += sunColor * (pow(sun, 8.0) * 0.35 + pow(sun, 600.0) * 1.5) * (1.0 - night) * (1.0 - rain * 0.88);
       float star = step(0.9975, hash(floor(dir * 300.0))) * smoothstep(0.08, 0.4, dir.y);
-      color += vec3(star * night * 0.9);
+      color += vec3(star * night * 0.9 * (1.0 - rain * 0.95));
       gl_FragColor = vec4(color, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -62,7 +62,7 @@ export function createScene(canvas) {
   sun.shadow.normalBias = 0.04;
   scene.add(hemisphere, sun, sun.target);
 
-  const uniforms = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunColor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, night: { value: 0 } };
+  const uniforms = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunColor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, night: { value: 0 }, rain: { value: 0 } };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 16), new THREE.ShaderMaterial({ ...SKY_SHADER, uniforms, side: THREE.BackSide, depthWrite: false, fog: false }));
   sky.renderOrder = -1;
   sky.frustumCulled = false;
@@ -72,26 +72,38 @@ export function createScene(canvas) {
   const look = {};
   const stage = { renderer, scene, night: 0 };
 
-  /** `p` de 0 (17h, sol dourado) a 1 (quase 21h, noite). `fogScale` afasta a névoa (vista aérea do menu). */
-  function setDaylight(p, fogScale = 1) {
+  /** `p` de 0 (17h, sol dourado) a 1 (quase 21h, noite). `fogScale` afasta a névoa (vista aérea do menu). `rain` fecha o tempo. */
+  function setDaylight(p, fogScale = 1, rain = 0, fogScales = null) {
     blend(p, look);
     const lift = Math.sin(look.elevation);
     sunDir.set(Math.cos(SUN_AZIMUTH) * Math.cos(look.elevation), lift, Math.sin(SUN_AZIMUTH) * Math.cos(look.elevation));
-    uniforms.top.value.setHex(look.top);
-    uniforms.horizon.value.setHex(look.horizon);
-    uniforms.sunColor.value.setHex(look.sun);
-    uniforms.sunDir.value.copy(sunDir);
     stage.night = smoothstep(NIGHT.from, NIGHT.to, p);
+    const r = Math.min(Math.max(rain, 0), 1);
+    const stormTop = mixColor(0x283447, 0x070b15, stage.night);
+    const stormHorizon = mixColor(0x5c697b, 0x151d2e, stage.night);
+    const topHex = mixColor(look.top, stormTop, r * 0.85);
+    const horizonHex = mixColor(look.horizon, stormHorizon, r * 0.88);
+    const sunHex = mixColor(look.sun, 0xb8c6d8, r * 0.75);
+    const hemiSkyHex = mixColor(look.hemiSky, mixColor(0x8897ab, 0x2f3b56, stage.night), r * 0.8);
+    const hemiGroundHex = mixColor(look.hemiGround, 0x1c2029, r * 0.65);
+
+    uniforms.top.value.setHex(topHex);
+    uniforms.horizon.value.setHex(horizonHex);
+    uniforms.sunColor.value.setHex(sunHex);
+    uniforms.sunDir.value.copy(sunDir);
     uniforms.night.value = stage.night;
-    fog.color.setHex(look.horizon);
-    fog.near = look.fogNear * fogScale;
-    fog.far = look.fogFar * fogScale;
-    hemisphere.color.setHex(look.hemiSky);
-    hemisphere.groundColor.setHex(look.hemiGround);
-    hemisphere.intensity = look.hemiPower;
-    sun.color.setHex(look.sun);
-    sun.intensity = look.sunPower;
-    renderer.toneMappingExposure = look.exposure;
+    uniforms.rain.value = r;
+    fog.color.setHex(horizonHex);
+    const nearScale = 1 + ((fogScales?.fogNearScale ?? 0.42) - 1) * r;
+    const farScale = 1 + ((fogScales?.fogFarScale ?? 0.36) - 1) * r;
+    fog.near = look.fogNear * fogScale * nearScale;
+    fog.far = look.fogFar * fogScale * farScale;
+    hemisphere.color.setHex(hemiSkyHex);
+    hemisphere.groundColor.setHex(hemiGroundHex);
+    hemisphere.intensity = look.hemiPower * (1 - r * 0.15);
+    sun.color.setHex(sunHex);
+    sun.intensity = look.sunPower * (1 - r * 0.62);
+    renderer.toneMappingExposure = look.exposure * (1 - r * 0.06);
   }
   setDaylight(0);
 
